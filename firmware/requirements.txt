@@ -1,0 +1,4 @@
+fonttools==4.69.1
+pillow==13.0.0
+platformio==6.2.0
+ziglang==0.17.1

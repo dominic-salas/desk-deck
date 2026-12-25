@@ -1,0 +1,53 @@
+# Settings for the PC program. Copy this file to config.toml and change the copy.
+# Every part is optional. Check it with:  .\deck check
+# Restart the program after a change:     .\deck restart
+
+[ai]
+# Programs on this PC report flags to http://127.0.0.1:8765/ai (see docs/AI.md).
+port = 8765
+# An AI that starts again within this many seconds is still on the same job,
+# so an agent that makes many calls gives one "output ready" at the end.
+settle_seconds = 2
+
+# One block for each AI, up to 8. The name is what the board shows, so choose one
+# that you do not mind others seeing.
+#   id      what programs use to report: letters, digits, - and _
+#   name    shown on the board, up to 24 characters
+#   icon    ai, model, app, globe, server, cube, film, clock, backup and others
+#   url     optional: the page a tap on the board opens on the PC
+#   server  optional: an LLM server to watch. Point your programs at the listen port
+#   listen  instead of the server's own, and the flags follow by themselves.
+
+# Ollama. Programs then use http://127.0.0.1:11435 in place of port 11434.
+[[ai.source]]
+id = "ollama"
+name = "Local model"
+icon = "model"
+server = "http://127.0.0.1:11434"
+listen = 11435
+
+# LM Studio, llama.cpp or anything else with an OpenAI-style API.
+#[[ai.source]]
+#id = "lmstudio"
+#name = "LM Studio"
+#server = "http://127.0.0.1:1234"
+#listen = 1235
+
+# An AI that reports by itself, such as a coding agent (see examples).
+#[[ai.source]]
+#id = "agent"
+#name = "Coding agent"
+#url = "http://localhost:3000"
+
+[pc]
+# Drives on the More page. Empty means every fixed drive.
+disks = []
+# What counts as busy. The block right of the tabs is green while the PC is free, such as
+# for a game, and yellow while one of these works hard, a local model is loaded on the
+# graphics card or the card is busy. It stays grey without an NVIDIA card. Program or Python
+# script names.
+heavy_programs = ["blender.exe", "ffmpeg.exe"]
+
+[board]
+# Take out the # to turn the picture upside down, for a stand with the USB plug on the other side.
+#flip = true

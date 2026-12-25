@@ -1,0 +1,251 @@
+// What the board knows and what it does with messages, touches and time.
+#pragma once
+#include "compositor.h"
+#include "input.h"
+#include "led.h"
+#include "model.h"
+#include "protocol.h"
+#include "tracker.h"
+
+namespace deck {
+
+constexpr uint32_t kLinkTimeoutMs = 5000;
+constexpr uint32_t kAlertGuardMs = 400;
+constexpr int kMaxAlerts = 8;
+constexpr uint32_t kNoteMs = 3000;
+constexpr uint32_t kWarnNoteMs = 6000;
+constexpr uint32_t kBounceMs = 300;
+constexpr uint32_t kDarkAfterMs = 30000;  // without the PC: backlight off
+constexpr uint32_t kUpMs = 5000;          // "still here" to the PC
+constexpr uint32_t kAnswerMs = 1500;      // how long a button waits for "did"
+constexpr uint32_t kFlashMs = 900;        // "Sent" on the button
+constexpr uint32_t kVolumeEveryMs = 66;
+constexpr uint32_t kVolumeSettleMs = 500;
+constexpr int kHistory = 150;
+constexpr uint32_t kHistoryMs = 2000;  // 150 points are 5 minutes
+constexpr uint8_t kNoSample = 255;
+
+// Gestures, as tuned in the design preview.
+constexpr float kGain = 1.6f;         // the page moves this many times the finger
+constexpr int kCommit = 28;           // finger px that change the page
+constexpr int kRetreat = 12;          // this far back from the furthest point cancels
+constexpr float kFlickFinger = 240;   // finger px/s that change the page by itself
+constexpr int kTapSlop = 14;          // a finger on a button may wander this far
+constexpr int kTapReach = 24;         // a drag no longer than this that turned no page is still a tap
+constexpr int kSnap = 10;             // and may miss it by this much
+constexpr int kBarTouchY = 192;       // the bar answers from here down
+constexpr uint32_t kTraceGapMs = 130;  // a touch is over after this long without one
+
+extern const Button kKeys[kButtons];  // the Buttons page, left to right, top to bottom
+
+// Where things are, shared by drawing and touch.
+namespace geo {
+constexpr int kLanesX = 186, kLanesY = 11, kLaneH = 28;
+constexpr Rect kHero{172, 0, 148, 93};
+constexpr int kStatY = 94, kStatH = 50;
+constexpr Rect kMicBig{8, 151, 149, 43}, kAllBig{163, 151, 149, 43};
+constexpr Rect kVolume{8, 8, 60, 184};
+// The keys of the Buttons page: two wide ones, the music row, then the tools.
+constexpr Rect keyRect(int i) {
+    return i == 0  ? Rect{76, 8, 111, 47}
+           : i == 1 ? Rect{193, 8, 120, 47}
+                    : Rect{int16_t(76 + (i - 2) % 3 * 81), int16_t(i < 5 ? 61 : 124), 75, int16_t(i < 5 ? 57 : 68)};
+}
+constexpr int kTileY = 124, kTileH = 76;
+constexpr int kClearAllH = 35;
+constexpr int kInfoH = 35;
+constexpr int kTopRowH = 88, kRowH = 41, kQuietH = 38;
+constexpr Rect kAlertGo{12, 182, 190, 46}, kAlertLater{212, 182, 96, 46};
+// The bar holds five equal tabs; the strip to their right is the gaming bar's own
+// (a touch there counts as the last tab, and nothing is drawn under it).
+constexpr int kTabW = 60;
+constexpr int tabX(int i) { return i * kTabW; }
+constexpr int tabAt(int x) { return x < 0 ? 0 : x >= kTabW * kPages ? kPages - 1 : x / kTabW; }
+}  // namespace geo
+
+class Output {
+public:
+    virtual void send(const char* line) = 0;
+    virtual void chime() = 0;         // someone is needed
+    virtual void tone(bool hot) = 0;  // a note: one soft tone, two if hot
+    virtual void flip(bool on) = 0;   // turn the picture and touch by 180 degrees
+
+protected:
+    ~Output() = default;
+};
+
+enum class Hit : uint8_t {
+    None, Hero, Stat, BigMic, BigAll, Row, Key, Volume, Tile, NoteBar, AlertGo, AlertLater, Clear, Info, ClearAll
+};
+
+struct Target {
+    Hit kind;
+    uint8_t index;
+    bool operator==(const Target& o) const { return kind == o.kind && index == o.index; }
+};
+
+enum class Answer : uint8_t { Waiting, Sent, Failed };
+
+// One line of the Ai page.
+struct AiItem {
+    uint8_t row;  // index into Model::rows
+    int16_t y, h;
+    bool card;  // it needs you, shown large
+};
+
+struct AiList {
+    AiItem items[kMaxRows];
+    int count;
+    int quietY;  // -1: nothing quiet
+    int height;
+};
+
+// Everything that is drawn.
+struct Model {
+    bool connected;
+    uint8_t infoOrder[kInfoRows];  // rows of More as drawn, flagged first
+    bool clearAll;                 // the "Clear all" row is there
+    bool quiet[4];                 // hot readings cleared on the board
+    bool calibrating;
+    int calStep, colourMode;
+    Stats stats;
+    Audio audio;
+    int total;  // -1 unknown
+    int rowCount;
+    Session rows[kMaxRows];
+    uint32_t rowsAt;  // when they arrived, to count minutes on
+    Game game;
+    int infoCount;
+    InfoRow info[kInfoRows];
+    Note note;
+    Alert alert;  // the front one, or the one just closed
+    bool alerting;
+    uint8_t history[4][kHistory];  // oldest first
+    int stat;                      // shown large on the PC page
+    int volume;                    // -1 unknown
+    Button flashKey;
+    Answer answer;
+    bool flashing;
+    Target pressed;  // lit while kind is not None
+    bool timeKnown;
+    uint32_t local;  // seconds, local time
+    int scroll[kPages], overflow[kPages];
+    float position;  // pages
+    float alertShown, redShown, noteShown;  // 0..1
+    float shown[4];                          // eased readings
+    uint32_t now;
+};
+
+class App {
+public:
+    App(Output& out, const char* fw, const char* panel);
+
+    void begin(uint32_t now);  // sends the boot hello
+    void onLine(const char* line, size_t length, uint32_t now);
+    // Every poll, about every 5 ms: a calibrated point and the pressure.
+    void touch(bool down, Point at, int z, uint32_t now);
+    void tick(uint32_t now);
+    // Moves what is moving and sends what changed.
+    void render(Compositor& screen, uint32_t now);
+    void setCalibrating(bool on, int step = 0, int colourMode = 0);
+
+    const Model& model() const { return m_; }
+    AiList aiList() const;
+    // Whole minutes since row i entered its state, -1 unknown.
+    int minutes(int i) const;
+    int newestNeed() const;  // row of the newest one that needs you, -1 none
+    bool flagged(int stat) const;  // hot and not cleared
+    int flags() const;             // rows of More still flagged
+    bool calibrating() const { return m_.calibrating; }
+    bool dark() const { return dark_; }  // backlight off
+    Rgb led(uint32_t now);  // what to show now
+    bool ledLit() const { return lit_; }
+    int page() const { return pager_.page(); }
+
+private:
+    enum class Mode : uint8_t { None, Press, Swipe, Scroll, Volume, Bar, Undecided };
+
+    // What one finger did, for the PC to read while it asks.
+    struct Trace {
+        bool open, lifted;
+        Point first, last;
+        int zmin, zmax, samples, gaps;
+        uint32_t start, end;
+        const char* kind;
+        const char* hit;
+    };
+
+    // snapped to the nearest within kSnap; with a page, even while it moves
+    Target hit(int x, int y, int page = -1) const;
+    Target exact(int x, int y, int page = -1) const;
+    void record(bool down, Point at, int z, uint32_t now);
+    void gesture(const TouchInfo& t);
+    bool moreShowing() const;
+    void orderInfo();
+    void takeInfo(const Message& m);
+    void clearInfo(int row);
+    void clearSession(const char* id);
+    void down(const TouchInfo& t, uint32_t now);
+    void drag(const TouchInfo& t, uint32_t now);
+    void up(const TouchInfo& t, uint32_t now);
+    void act(Target target, uint32_t now);
+    void press(Button key, uint32_t now);
+    void setVolume(int y, uint32_t now);
+    void sendVolume(bool end, uint32_t now);
+    void goTo(Page page);
+    void cancelTouch(uint32_t now);
+    void unlink();
+    void measure();  // how far each page can scroll
+    void addAlert(const Alert& alert, uint32_t now);
+    void removeAlert(int index);
+    int findAlert(const char* id) const;
+    int findDismissed(const char* id) const;
+    void dismiss(const char* id);
+    void forget(const char* id);
+    void reply(const char* type, const char* id);
+    void sendBare(const char* type);
+    void changed() { dirty_ = true; }
+
+    Output& out_;
+    const char* fw_;
+    const char* panel_;
+    Model m_;
+    Message message_;  // too large for the stack
+
+    Tracker tracker_;
+    Pager pager_{kPages, Edge::RubberBand};
+    Mode mode_ = Mode::None;
+    Point start_ = {};
+    float swipeFrom_ = 0;
+    int scrollFrom_ = 0, scrollY_ = 0, volumeFrom_ = -1;
+    int home_ = 0, way_ = 0, away_ = 0;  // a swipe: page it began on, furthest travel
+    float wander_ = 0;
+    bool slid_ = false;  // a press that became a drag
+    bool tracing_ = false;
+    LedState led_ = {};
+    FlashLimit flashes_;
+    bool lit_ = false;
+    Trace trace_ = {};
+    bool caught_ = false, moreSeen_ = false;
+    Target held_ = {Hit::None, 0};
+    uint32_t litUntil_ = 0;
+
+    bool dirty_ = true, dark_ = false;
+    uint32_t lastPc_ = 0, lastUp_ = 0, lastHistory_ = 0;
+    uint32_t cardGoneAt_ = 0u - kBounceMs;
+    uint32_t noteSince_ = 0, alertSince_ = 0, flashSince_ = 0, volumeSent_ = 0, volumeHeld_ = 0;
+    bool holdingVolume_ = false;
+    int volumeLast_ = -1;
+    uint32_t epoch_ = 0, epochAt_ = 0;
+    int offset_ = 0;
+    uint32_t stepped_ = 0, lanesAt_ = 0;
+    float barAt_ = -1;
+    Tween tween_[4];
+
+    Alert alerts_[kMaxAlerts] = {};
+    int alertCount_ = 0;
+    char dismissed_[kMaxAlerts][kIdLen + 1] = {};
+    int nextDismissed_ = 0;
+};
+
+}  // namespace deck

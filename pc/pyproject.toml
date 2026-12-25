@@ -1,0 +1,38 @@
+[project]
+name = "desk-deck-pc"
+version = "0.1.0"
+description = "PC companion for the ESP32 desk dashboard"
+requires-python = ">=3.13"
+dependencies = [
+    "comtypes>=1.5.1",
+    "nvidia-ml-py>=13.620.70",
+    "psutil>=7.2.2",
+    "pycaw>=20260927",
+    "pyserial>=3.5",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.mypy]
+strict = true
+ignore_missing_imports = true
+files = ["."]
+exclude = ["\\.venv", "tests"]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

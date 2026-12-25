@@ -1,0 +1,114 @@
+# Desk deck
+
+A small touch display for your desk that shows what your AIs and your PC are doing. It runs on a cheap 2.8" ESP32 board, plugged into a Windows PC by USB.
+
+![Home, the AI page and an alert](docs/images/ai.png)
+
+- **AI:** one flag for each AI you connect: working, output ready, needs you or stopped. Ollama, LM Studio and other LLM servers work without changing your programs, only their port. It never shows what an AI says.
+- **Home:** the clock, your AIs, the PC and the mute buttons on one page.
+- **Buttons:** mute the mic, mute mic and sound together, previous track, play or pause, next track, Task Manager, a screen capture, monitors off, and a volume slider.
+- **PC:** CPU, temperature, memory and GPU, with five minutes of history.
+- **More:** graphics memory and temperature, loaded Ollama models, free disk space, and how long the PC has been on.
+- **The block at the bottom right:** green when the PC is free, such as for a game, and yellow when a render or a local model has it.
+
+A full-screen alert comes only when an AI is stuck without you. A short banner tells you when something stopped or a disk is filling up. Output that is ready shows quietly in that AI's row. Tap a flagged item to clear it, or "Clear all"; it comes back only for something new.
+
+![All pages](docs/images/pages.png)
+
+Everything stays on your PC. There is no account, no cloud and no Wi-Fi on the board.
+
+## What you need
+
+- The Elegoo 2.8" ESP32 touch display, also sold as E32R28T (ILI9341 display, resistive touch), and a USB **data** cable.
+- Windows 10 or 11, with about 3 GB free for the tools that build the board's program.
+- [uv](https://docs.astral.sh/uv/), which installs the right Python by itself, and [Git](https://git-scm.com/).
+
+## Set it up
+
+1. Open PowerShell and install the two tools, then **open a new PowerShell window**:
+
+   ```powershell
+   winget install astral-sh.uv
+   winget install Git.Git
+   ```
+
+2. Get this repository into a short path without spaces, such as `C:\desk-deck`, using the green **Code** button's address:
+
+   ```powershell
+   git clone https://github.com/dominic-salas/desk-deck C:\desk-deck
+   cd C:\desk-deck
+   ```
+
+3. Install and build. The first time downloads about 2 GB and takes several minutes:
+
+   ```powershell
+   .\deck setup
+   ```
+
+4. Plug the board in and put the program on it:
+
+   ```powershell
+   .\deck flash
+   ```
+
+   If it stops at `Connecting...`, hold the board's BOOT button until it goes on. If it picks the wrong port, name it: `.\deck flash COM5`.
+
+5. Start the PC program. It has no window, and from now on starts when you sign in:
+
+   ```powershell
+   .\deck start
+   ```
+
+The board fills in within a few seconds.
+
+This version is new: its tests pass and it builds, but it has not been run on a board yet. [AGENTS.md](AGENTS.md) lists what to check first.
+
+**Touch lands beside your finger?** Hold the BOOT button for 2 seconds and tap the four crosses. **Colours look wrong?** Tap BOOT on that same screen until they look right.
+
+**Picture upside down on your stand?** Set `flip = true` in `config.toml`, then `.\deck restart`.
+
+## Connect your AIs
+
+Open `config.toml`, which setup made for you. It has Ollama switched on already: point your chat program at `http://127.0.0.1:11435` in place of port `11434`, and the board shows when it is working and when the output is ready.
+
+For LM Studio, llama.cpp, Claude Code or your own scripts, see [docs/AI.md](docs/AI.md). After a change:
+
+```powershell
+.\deck check
+.\deck restart
+```
+
+## Keep private things off it
+
+The display is always on, and anyone who walks past your desk can read it. That is why it shows flags and never what an AI says. If you add your own pages, leave out emails, messages, calendar details and AI text, and pick AI names that you do not mind others seeing.
+
+## Games with strict anti-cheat
+
+The PC program installs no driver, never reads or changes a game, and presses keys only when you tap a button. Without Afterburner it leaves CPU temperature blank instead of reaching for a driver.
+
+MSI Afterburner is a separate program with a driver of its own. Old versions of that driver have a [known security hole](https://nvd.nist.gov/vuln/detail/CVE-2019-16098), and some players report that anti-cheat complained about Afterburner. No official word was found from Vanguard (Valorant, League of Legends) or Ricochet (Call of Duty) either way. If you play those and don't use Afterburner already, leave it out; everything else works without it.
+
+None of this has been tested with those games, and no one but the game's maker can promise anything.
+
+## Make it yours
+
+The code is meant to be changed. [AGENTS.md](AGENTS.md) tells a coding assistant how the parts fit, what has been tested and what has not, and where to add a page, a button or an AI. Open the folder in your assistant and ask for what you want.
+
+`.\deck test` runs all tests and draws every screen into `firmware\screenshots`, so you can see a change before you flash it.
+
+## If something is off
+
+| You see | Try |
+|:--|:--|
+| Dashes, or a dark display | The PC program is not running or has no port: `.\deck check`, then `.\deck log`. Close any serial monitor |
+| `flash` finds no port | Another cable, because some only charge. Then the [CH340 driver](https://www.wch-ic.com/downloads/CH341SER_EXE.html) |
+| Temp shows `--` | Windows gives CPU temperature to no ordinary program. If you already run [MSI Afterburner](https://www.msi.com/Landing/afterburner), it is read from there. Read [Games with strict anti-cheat](#games-with-strict-anti-cheat) before you install it for this |
+| GPU shows `--`, or the block stays grey | The graphics card is read on NVIDIA only |
+| The AI page is empty | `.\deck check` names what it found in `config.toml` |
+| An AI never changes | Your program still uses the server's own port, not the `listen` port |
+
+To take it off again: `.\deck remove`, then delete the folder.
+
+## Licences of included parts
+
+The fonts Sofia Sans and Sofia Sans Condensed are under the SIL Open Font License 1.1, included in [`firmware/tools/fonts`](firmware/tools/fonts). The icons were drawn for this project. Libraries are downloaded during setup and keep their own licences. Product names belong to their owners.

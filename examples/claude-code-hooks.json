@@ -1,0 +1,76 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl.exe",
+            "args": ["-s", "-m", "2", "-o", "NUL", "-H", "Content-Type: application/json", "-d", "{\"id\":\"claude\",\"state\":\"working\"}", "http://127.0.0.1:8765/ai"],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl.exe",
+            "args": ["-s", "-m", "2", "-o", "NUL", "-H", "Content-Type: application/json", "-d", "{\"id\":\"claude\",\"state\":\"working\"}", "http://127.0.0.1:8765/ai"],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt|elicitation_dialog|elicitation_url_dialog",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl.exe",
+            "args": ["-s", "-m", "2", "-o", "NUL", "-H", "Content-Type: application/json", "-d", "{\"id\":\"claude\",\"state\":\"needs_you\"}", "http://127.0.0.1:8765/ai"],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl.exe",
+            "args": ["-s", "-m", "2", "-o", "NUL", "-H", "Content-Type: application/json", "-d", "{\"id\":\"claude\",\"state\":\"ready\"}", "http://127.0.0.1:8765/ai"],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl.exe",
+            "args": ["-s", "-m", "2", "-o", "NUL", "-H", "Content-Type: application/json", "-d", "{\"id\":\"claude\",\"state\":\"stopped\"}", "http://127.0.0.1:8765/ai"],
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "curl.exe",
+            "args": ["-s", "-m", "2", "-o", "NUL", "-H", "Content-Type: application/json", "-d", "{\"id\":\"claude\",\"state\":\"idle\"}", "http://127.0.0.1:8765/ai"]
+          }
+        ]
+      }
+    ]
+  }
+}

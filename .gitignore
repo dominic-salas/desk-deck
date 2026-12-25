@@ -1,0 +1,13 @@
+.platformio/
+.pio/
+.venv/
+__pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+data/
+config.toml
+firmware/screenshots/
+# made by firmware/tools/gen_assets.py
+firmware/lib/core/src/assets.cpp
+firmware/lib/core/src/assets.h
