@@ -68,6 +68,15 @@ def test_each_gpu_has_its_own_rows_and_none_is_no_trouble() -> None:
     ]
 
 
+def test_a_tap_opens_the_drive_or_task_manager() -> None:
+    shown: list[str] = []
+    info = PcInfo(show=shown.append)
+    for label in ("D: free", "GPU 2 memory", "PC on for", "Models loaded"):
+        assert info.opens(label) is (label[0] in "DG")
+        info.open_row(label)
+    assert shown == ["D:\\", "taskmgr.exe"]
+
+
 def test_the_real_sources_answer() -> None:
     info = PcInfo(ollama=list)
     info.poll()

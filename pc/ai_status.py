@@ -24,11 +24,13 @@ STATES = {
     "working": "work",
     "ready": "done",
     "needs_you": "need",
+    "may_need_you": "maybe",
     "waiting": "wait",
     "stopped": "fail",
     "idle": "idle",
 }
-_CLOSED_BY_A_TAP = ("done", "fail")  # what needs you ends only when the AI says so
+_CLOSED_BY_A_TAP = ("done", "fail", "maybe", "odd")  # what needs you ends only by itself
+_LOOK_EVERY = 30.0  # seconds, for an AI that has gone silent
 _MAX_BODY = 256
 _ADDRESS = "127.0.0.1"  # this PC only
 
@@ -42,6 +44,7 @@ class AiStatus:
         port: int = 0,
         clock: Callable[[], float] = time.time,
         browse: Callable[[str], object] = webbrowser.open,
+        unsure_after: float = 0,
     ) -> None:
         self.on_change: Callable[[], None] | None = None
         self.on_need: Callable[[Session], None] | None = None
@@ -49,6 +52,10 @@ class AiStatus:
         self._sources = {source.id: source for source in sources}
         self._rows = {source.id: f"ai{n}" for n, source in enumerate(sources)}
         self._states = dict.fromkeys(self._sources, ("idle", 0.0))
+        self._heard = dict.fromkeys(self._sources, 0.0)
+        self._silent: set[str] = set()  # those last shown as "not sure"
+        self._unsure_after = unsure_after  # seconds, 0 for never
+        self._stopped = threading.Event()
         self._alerts: dict[str, str] = {}  # the open one of each AI
         self._asked = 0
         self._port = port
@@ -64,6 +71,11 @@ class AiStatus:
         return self._server.server_port if self._server else 0
 
     def start(self) -> None:
+        self._stopped.clear()
+        if self._unsure_after:
+            threading.Thread(
+                target=self._listen_for_silence, name="ai-silence", daemon=True
+            ).start()
         try:
             self._server = _Server((_ADDRESS, self._port), _Handler)
         except OSError:
@@ -77,6 +89,7 @@ class AiStatus:
         threading.Thread(target=self._server.serve_forever, name="ai-inbox", daemon=True).start()
 
     def stop(self) -> None:
+        self._stopped.set()
         if self._server:
             self._server.shutdown()
             self._server.server_close()
@@ -86,8 +99,37 @@ class AiStatus:
         return source_id in self._sources
 
     def report(self, source_id: str, state: str) -> None:
-        """Take a flag, one of STATES, from any thread. Saying it twice changes nothing."""
-        self._set(source_id, STATES[state])
+        """Take a flag, one of STATES, from any thread. Saying it twice only shows that the AI
+        is still there."""
+        with self._lock:
+            self._heard[source_id] = self._clock()
+            self._set(source_id, STATES[state])
+        self.look()
+
+    def look(self) -> None:
+        """Tell the app when an AI has gone silent, or is heard again."""
+        with self._lock:
+            silent = {source_id for source_id in self._sources if self._state(source_id) == "odd"}
+            changed, self._silent = silent != self._silent, silent
+        if changed and self.on_change:
+            self.on_change()
+
+    def _listen_for_silence(self) -> None:
+        while not self._stopped.wait(_LOOK_EVERY):
+            self.look()
+
+    def _state(self, source_id: str) -> str:
+        """The state to show. Work that nobody confirms for too long may have ended unsaid; a
+        watched server says by itself when it ends."""
+        state = self._states[source_id][0]
+        silent = self._clock() - self._heard[source_id] >= self._unsure_after > 0
+        if state == "work" and silent and not self._sources[source_id].server:
+            return "odd"
+        return state
+
+    def _since(self, source_id: str) -> float:
+        odd = self._state(source_id) == "odd"
+        return self._heard[source_id] if odd else self._states[source_id][1]
 
     def _set(self, source_id: str, state: str) -> None:
         with self._lock:
@@ -124,8 +166,8 @@ class AiStatus:
                 Session(
                     self._rows[source.id],
                     source.name,
-                    self._states[source.id][0],
-                    since=self._states[source.id][1],
+                    self._state(source.id),
+                    since=self._since(source.id),
                     asked=self._states[source.id][1],
                     icon=source.icon,
                     opens=bool(source.url),
@@ -145,7 +187,7 @@ class AiStatus:
                 if session_id in (self._rows[source.id], self._alerts.get(source.id))
             ]
             for source in found:
-                if self._states[source.id][0] in _CLOSED_BY_A_TAP:
+                if self._state(source.id) in _CLOSED_BY_A_TAP:
                     self._set(source.id, "idle")
         for source in found:
             if source.url:

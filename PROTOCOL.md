@@ -12,11 +12,11 @@ The PC side is `pc/link.py` and `pc/app.py`; the board side is `firmware/lib/cor
 | `{"t":"time","epoch":1798156800,"off":-300}` | After every `hello`, then every 60 s. UTC seconds, and local minutes from UTC |
 | `{"t":"stats","cpu":23,"temp":61,"ram":58,"gpu":41}` | Every second. Whole numbers, `null` if unknown |
 | `{"t":"audio","mic":false,"all":false,"vol":64}` | On every change. `true` is muted, `null` unknown. `vol` is 0 to 100 |
-| `{"t":"media","on":true}` | On every change, and after `hello` if true: something plays, so Play would pause it |
-| `{"t":"ai","n":2,"s":[["ai0","Local model","work",12,"model",false]]}` | On every change. `n` is the total, `s` up to 16 rows: id, name, state, whole minutes in that state or `null`, icon, whether a tap opens something on the PC, and `1` if you have already dealt with a `need`, so it is shown quietly. States: `need`, `wait`, `fail`, `work`, `done`, `idle`. `lost`, up to 60 characters, says why no AI can report, and is left out while they can |
+| `{"t":"media","on":true,"title":"Song","artist":"Someone"}` | On every change, and after `hello` if there is anything to say. `on`: something plays, so Play would pause it. `title` and `artist`, up to 60 characters each, are left out when nothing is on or `config.toml` hides them |
+| `{"t":"ai","n":2,"s":[["ai0","Local model","work",12,"model",false]]}` | On every change. `n` is the total, `s` up to 16 rows: id, name, state, whole minutes in that state or `null`, icon, whether a tap opens something on the PC, and `1` if you have already dealt with a `need`, so it is shown quietly. States: `need`, `wait`, `fail`, `maybe` (may need you), `work`, `done`, `odd` (not sure), `idle`. `lost`, up to 60 characters, says why no AI can report, and is left out while they can |
 | `{"t":"alert","id":"q1","name":"Coding agent","opens":true}` | Once for each time an AI starts to need you. The id is the alert's own, not the row's |
 | `{"t":"clear","id":"q1"}` | When that is over, or you dealt with it |
-| `{"t":"info","s":[["C: free","112 GB of 465 GB",0,"disk"]]}` | The More page, on every change. Up to 12 rows: label, value, 1 if worth a look and not yet cleared, icon |
+| `{"t":"info","s":[["C: free","112 GB of 465 GB",0,"disk"]]}` | The More page, on every change. Up to 12 rows: label, value, 1 if worth a look and not yet cleared, icon, and `true` if a tap opens something on the PC |
 | `{"t":"note","name":"Disk nearly full","line":"C: has 8 GB left","icon":"disk","go":"more","warn":true}` | A banner for a few seconds. `go` is the page a tap opens: `ai`, `home`, `buttons`, `pc`, `more`. `warn` makes it amber, `hot` adds a tone. Output that is ready gets no banner |
 | `{"t":"game","s":"busy","why":"Blender is using 60% of your graphics card.","use":[300,115,40,20],"last":"Deadlock","tuned":true}` | The block to the right of the tabs, on every change: `free`, `busy` or `unknown`. The rest is for the panel behind it: `use` is what other programs take of the graphics card, graphics memory, processor and memory, in percent of the limit or `null`; `last` is the game a verdict would be about, or empty; `tuned` is true if verdicts have moved the limits |
 | `{"t":"fit","line":"Good, that fits. The limits stay as they are.","undo":false}` | The answer to a verdict, and whether it can be undone |
@@ -32,13 +32,14 @@ Icons: `printer`, `globe`, `app`, `model`, `disk`, `server`, `film`, `warning`, 
 
 | Message | When |
 |:--|:--|
-| `{"t":"hello","v":1,"fw":"0.3.0","panel":"ili9341"}` | At boot and in answer to `hi` |
+| `{"t":"hello","v":1,"fw":"0.4.0","panel":"ili9341"}` | At boot and in answer to `hi` |
 | `{"t":"btn","k":"mic"}` | A button: `mic`, `all`, `back`, `play`, `skip`, `task`, `snip`, `screens`, `hotkey`. `back` and `skip` are the previous and next track |
 | `{"t":"vol","v":64}` | While the volume slider moves, then once with `"end":true` |
 | `{"t":"fit","v":"lag"}` | A tap in the panel: `fine`, `lag`, `undo` or `reset` |
 | `{"t":"open","id":"ai0"}` | A row, a card or an alert was tapped |
 | `{"t":"later","id":"q1"}` | "Later" on an alert |
 | `{"t":"clear","p":"ai","k":"ai0"}` | "Clear" on an AI card. `p` is `more` for a row of the More page, and `k` its label. "Clear all" sends one for each row |
+| `{"t":"page","k":"C: free"}` | A row of the More page that opens something was tapped. `k` is its label. The PC opens only what it offered itself |
 | `{"t":"ack","id":"q1"}` | After every `alert` |
 | `{"t":"up"}` | Every 5 s |
 

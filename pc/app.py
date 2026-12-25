@@ -29,7 +29,7 @@ from config import Config, ConfigError, load
 from flags import Flags
 from game_ready import GameReady
 from link import Link, Message, encode, text
-from media import PlayingWatch
+from media import PlayingWatch, Song
 from paths import CONFIG, DATA
 from pc_info import PcInfo
 from provider import (
@@ -45,7 +45,10 @@ from stats import Stats, StatsReader
 
 log = logging.getLogger("deskdeck.app")
 
-_ORDER = {"need": 0, "wait": 1, "fail": 2, "work": 3, "done": 4, "idle": 5}
+_ORDER = {
+    state: place
+    for place, state in enumerate(("need", "wait", "fail", "maybe", "work", "done", "odd", "idle"))
+}
 _ROWS = 16
 _INFO_ROWS = 12
 _BOARD_ALERTS = 8  # it acknowledges a ninth but drops it
@@ -83,6 +86,7 @@ class Listed:
 @dataclass(frozen=True)
 class InfoList:
     rows: tuple[tuple[str, str, int, str], ...]
+    opens: frozenset[str] = frozenset()  # labels of the rows that show something on the PC
     events: dict[str, str] = field(default_factory=dict)  # why a row is at level 1, by label
 
 
@@ -110,9 +114,11 @@ class Note:
 
 @dataclass(frozen=True)
 class Playing:
-    """Whether Play would now pause something."""
+    """Whether Play would now pause something, and what is on."""
 
-    on: bool
+    on: bool = False
+    title: str = ""
+    artist: str = ""
 
 
 # A name for something that changed, a provider's news, or what it gave when read.
@@ -196,7 +202,7 @@ class App:
         self._provider = provider
         self._info = info or StubInfo()
         self._game = game or StubGame()
-        self._playing = False
+        self._playing = Playing()
         self._wall = wall
         self._offset = offset or local_offset
         self._flags = flags or Flags(data_folder() / "cleared.json")
@@ -308,7 +314,7 @@ class App:
             elif isinstance(event, Judged):
                 self._link.send({"t": "fit", "line": text(event.line, 80), "undo": event.undo})
             elif isinstance(event, Playing):
-                self._playing = event.on
+                self._playing = event
                 self._guard(self._send_playing)
             elif isinstance(event, Note):
                 self._guard(self._note, event)
@@ -383,7 +389,8 @@ class App:
             (text(label, 18), text(value, 20), 1 if level == 1 else 0, icon)
             for label, value, level, icon, _ in listed
         )
-        self._events.put(InfoList(rows, {text(row[0], 18): row[4] for row in listed}))
+        opens = frozenset(text(row[0], 18) for row in listed if self._info.opens(row[0]))
+        self._events.put(InfoList(rows, opens, {text(row[0], 18): row[4] for row in listed}))
 
     def _fetch_game(self) -> None:
         """Runs on the game worker. A failure must never read as free."""
@@ -432,7 +439,7 @@ class App:
         self._guard(self._send_sessions)
         self._guard(self._send_info)
         self._guard(self._send_game)
-        if self._playing:  # the board starts from "no"
+        if self._playing != Playing():  # the board starts from nothing
             self._guard(self._send_playing)
         if self._flip is not None:
             self._link.send({"t": "flip", "on": self._flip})
@@ -491,7 +498,11 @@ class App:
             self._game_sent = game
 
     def _send_playing(self) -> None:
-        self._link.send({"t": "media", "on": self._playing})
+        message: Message = {"t": "media", "on": self._playing.on}
+        if self._playing.title:
+            message["title"] = text(self._playing.title, 60)
+            message["artist"] = text(self._playing.artist, 60)
+        self._link.send(message)
 
     def _update_audio(self) -> None:
         self._audio.sync()
@@ -566,6 +577,8 @@ class App:
         for row in rows:
             if row[2] and self._flags.cleared(f"info:{row[0]}", self._info_mark(row[0])):
                 row[2] = 0
+            if row[0] in self._info_list.opens:
+                row.append(True)
         message: Message = {"t": "info", "s": rows}
         while rows and not _fits(message):
             rows.pop()  # quotes and degree signs can push a full list over one line
@@ -594,6 +607,8 @@ class App:
                 self._guard(self._record, self.trace, message)
         elif kind == "clear" and isinstance(key, str) and isinstance(page := message.get("p"), str):
             self._guard(self._clear_flag, page, key)
+        elif kind == "page" and isinstance(key, str) and key in self._info_list.opens:
+            self._call(self._feed, self._info.open_row, key)
         elif kind == "vol" and type(level := message.get("v")) is int:
             self._volume = level  # a drag sends many; the next step applies the newest
             if message.get("end") is True:
@@ -764,7 +779,7 @@ def main(arguments: list[str]) -> None:
     backend.watch(events.put)
     audio = AudioController(backend, data_folder() / "audio.json")
     link = Link()
-    status = AiStatus(config.sources, config.port)
+    status = AiStatus(config.sources, config.port, unsure_after=config.unsure_after * 60)
     proxies = Proxies(config.sources, status, config.settle)
     game = GameReady(data_folder(), config.heavy, config.limits)
     app = App(
@@ -780,7 +795,12 @@ def main(arguments: list[str]) -> None:
         trace=data_folder() / "touch.jsonl" if "--trace" in arguments else None,
         flip=config.flip,
     )
-    playing = PlayingWatch(lambda on: events.put(Playing(on)))
+
+    def tell(song: Song) -> None:
+        shown = (song.title, song.artist) if config.song else ("", "")
+        events.put(Playing(song.playing, *shown))
+
+    playing = PlayingWatch(tell)
     playing.start()
     proxies.start()
     stop = threading.Event()

@@ -4,11 +4,11 @@ A small touch display for your desk that shows what your AIs and your PC are doi
 
 ![Home, the AI page and an alert](docs/images/ai.png)
 
-- **AI:** one flag for each AI you connect: working, output ready, needs you or stopped. Ollama, LM Studio and other LLM servers work without changing your programs, only their port. It never shows what an AI says.
+- **AI:** one flag for each AI you connect: working, output ready, may need you, needs you or stopped, and "Not sure" when one at work has gone silent. Ollama, LM Studio and other LLM servers work without changing your programs, only their port. It never shows what an AI says.
 - **Home:** the clock, your AIs, the PC and eight buttons on one page: your own shortcut, mute, deafen, monitors off, the music keys and Task Manager.
-- **Buttons:** mute the mic, mute mic and sound together, previous track, play or pause (its sign shows which), next track, Task Manager, a screen capture, monitors off, and a volume slider.
+- **Buttons:** mute the mic, mute mic and sound together, the song that is on with previous, play or pause and next, Task Manager, a screen capture, monitors off, and a volume slider.
 - **PC:** CPU, temperature, memory and GPU, with five minutes of history.
-- **More:** graphics memory and temperature, loaded Ollama models, free disk space, and how long the PC has been on.
+- **More:** graphics memory and temperature, loaded Ollama models, free disk space, and how long the PC has been on. A tap on a drive opens it.
 - **The block at the bottom right:** green when a game would run well, yellow when a render, a local model or anything else takes too much. Tap it to see what does, and to say "It ran fine" or "It lagged" after a game, so that it learns what your PC can take.
 
 A full-screen alert comes only when an AI is stuck without you. A short banner tells you when something stopped or a disk is filling up. Output that is ready shows quietly in that AI's row. Tap a flagged item to clear it, or "Clear all"; it comes back only for something new.
@@ -86,7 +86,7 @@ For LM Studio, llama.cpp, Claude Code or your own scripts, see [docs/AI.md](docs
 
 ## Keep private things off it
 
-The display is always on, and anyone who walks past your desk can read it. That is why it shows flags and never what an AI says. If you add your own pages, leave out emails, messages, calendar details and AI text, and pick AI names that you do not mind others seeing.
+The display is always on, and anyone who walks past your desk can read it. That is why it shows flags and never what an AI says. The song line can show the title of a video in your browser too; `song = false` in `config.toml` hides it. If you add your own pages, leave out emails, messages, calendar details and AI text, and pick AI names that you do not mind others seeing.
 
 ## Games with strict anti-cheat
 

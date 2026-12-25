@@ -17,7 +17,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.3.0";
+constexpr const char* kVersion = "0.4.0";
 constexpr uint32_t kBootHoldMs = 2000;
 constexpr uint32_t kCalibrationIdleMs = 30000;
 constexpr uint8_t kFullLight = 255;
@@ -145,14 +145,22 @@ void pollBoot(uint32_t now) {
 }
 
 void pollSerial() {
-    // bounded, so a flood of input cannot stall touch and drawing
-    for (int budget = 512; budget > 0 && Serial.available(); --budget) {
-        if (!reader.feed(char(Serial.read()))) continue;
+    // in blocks, because byte by byte is slow, and bounded, so that a flood of input cannot
+    // stall touch and drawing
+    static uint8_t block[512];
+    for (int budget = 8192; budget > 0;) {
+        const int waiting = Serial.available();
+        const size_t got = waiting > 0 ? Serial.read(block, waiting < int(sizeof block) ? waiting : sizeof block) : 0;
+        if (!got) return;
+        budget -= int(got);
+        for (size_t i = 0; i < got; ++i) {
+            if (!reader.feed(char(block[i]))) continue;
 #ifdef DECK_DIAG
-        if (handleDiag(reader.line(), reader.length(), lcd, *app, *screen, chime, timing, touch,
-                       reader0, debouncer, calibration, flipped)) continue;
+            if (handleDiag(reader.line(), reader.length(), lcd, *app, *screen, chime, timing, touch,
+                           reader0, debouncer, calibration, flipped)) continue;
 #endif
-        app->onLine(reader.line(), reader.length(), millis());
+            app->onLine(reader.line(), reader.length(), millis());
+        }
     }
 }
 

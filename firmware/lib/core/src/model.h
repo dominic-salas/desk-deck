@@ -10,13 +10,15 @@ constexpr size_t kIdLen = 8;
 constexpr size_t kNameLen = 24;
 constexpr size_t kWhyLen = 40;
 constexpr size_t kLostLen = 60;
+constexpr size_t kSongLen = 60;
 constexpr int kInfoRows = 12;
 constexpr size_t kLabelLen = 18;
 constexpr size_t kValueLen = 20;
 constexpr char kDegree = '\x7f';  // degree sign inside stored text
 
-// Need is a prompt or a question; Wait is anything else that waits for the person.
-enum class State : uint8_t { Idle, Work, Done, Fail, Need, Wait };
+// Need is a prompt or a question; Wait is anything else that waits for the person. Maybe has
+// ended and may ask something. Odd has said nothing for too long to know.
+enum class State : uint8_t { Idle, Work, Done, Fail, Need, Wait, Maybe, Odd };
 enum class Button : uint8_t { Mic, All, Task, Play, Snip, Screens, Back, Skip, Hotkey };
 constexpr int kButtons = 9;
 
@@ -76,6 +78,7 @@ struct InfoRow {
     char value[kValueLen + 1];
     uint8_t level;  // 1 = worth a look
     InfoIcon icon;
+    bool opens;  // a tap opens something on the PC
 };
 
 // A reading at or above this is flagged; a cleared flag returns once the

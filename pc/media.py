@@ -4,6 +4,7 @@ A media key says nothing, and is dropped while an administrator's window is in f
 import logging
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any
 
 log = logging.getLogger("deskdeck.media")
@@ -47,20 +48,36 @@ def control(key: str, session: Callable[[], Any] = _session) -> bool | None:
     return answer[0]
 
 
-def is_playing(session: Callable[[], Any] = _session) -> bool:
+@dataclass(frozen=True)
+class Song:
+    """What is on, playing or paused. Without a player all of it is empty."""
+
+    playing: bool = False
+    title: str = ""
+    artist: str = ""
+
+
+def now_on(session: Callable[[], Any] = _session) -> Song:
     player = session()
-    return bool(player) and int(player.get_playback_info().playback_status) == _PLAYING
+    if not player:
+        return Song()
+    playing = int(player.get_playback_info().playback_status) == _PLAYING
+    try:
+        said = player.try_get_media_properties_async().get()
+        return Song(playing, str(said.title or "").strip(), str(said.artist or "").strip())
+    except Exception:  # between two songs a player may have nothing to say
+        return Song(playing)
 
 
 class PlayingWatch:
-    """Calls on_change whenever something starts or stops playing."""
+    """Calls on_change whenever the song changes, or starts or stops."""
 
     def __init__(
-        self, on_change: Callable[[bool], None], look: Callable[[], bool] = is_playing
+        self, on_change: Callable[[Song], None], look: Callable[[], Song] = now_on
     ) -> None:
         self._on_change = on_change
         self._look = look
-        self._now = False
+        self._now = Song()
         self._readable = True
         self._stop = threading.Event()
 
@@ -75,7 +92,7 @@ class PlayingWatch:
             now = self._look()
             self._readable = True
         except Exception as error:
-            now = False
+            now = Song()
             if self._readable:  # once, not every second
                 log.warning("player not read: %s", type(error).__name__)
             self._readable = False

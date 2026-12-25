@@ -79,6 +79,14 @@ class Info(StubInfo):
         self.items: list[tuple[str, str, int, str, str]] = []
         self.broken = False
         self.running = False
+        self.openable: set[str] = set()
+        self.opened: list[str] = []
+
+    def opens(self, label: str) -> bool:
+        return label in self.openable
+
+    def open_row(self, label: str) -> None:
+        self.opened.append(label)
 
     def start(self) -> None:
         self.running = True
@@ -290,7 +298,7 @@ def test_why_projects_are_missing_is_sent_and_taken_back(rig: Rig) -> None:
 
 
 def test_unusable_rows_are_left_out(rig: Rig) -> None:
-    rig.listed(Session("much-too-long", "x", "need"), Session("a", "x", "odd"))
+    rig.listed(Session("much-too-long", "x", "need"), Session("a", "x", "strange"))
     rig.connect()
     assert rig.board.received("ai") == [{"t": "ai", "n": 0, "s": []}]
 
@@ -1284,8 +1292,24 @@ def test_the_board_knows_whether_something_plays(rig: Rig) -> None:
     assert rig.step() == [{"t": "media", "on": True}]
     rig.tell({"t": "hello", "v": 1})
     assert rig.board.received("media") == [{"t": "media", "on": True}]
-    rig.events.put(app.Playing(False))
+    rig.events.put(app.Playing(False, "Song \N{SNOWMAN}", "Someone"))
+    paused = {"t": "media", "on": False, "title": "Song ?", "artist": "Someone"}
+    assert rig.step() == [paused]
+    rig.tell({"t": "hello", "v": 1})
+    assert rig.board.received("media") == [paused]
+    rig.events.put(app.Playing())
     assert rig.step() == [{"t": "media", "on": False}]
+
+
+def test_a_tap_opens_only_a_row_that_the_pc_offered(rig: Rig) -> None:
+    rig.connect()
+    rig.info.openable = {"C: free"}
+    rig.info.change(("C: free", "9 GB", 1, "disk"), ("PC on for", "2 h", 0, "clock"))
+    rows = [["C: free", "9 GB", 1, "disk", True], ["PC on for", "2 h", 0, "clock"]]
+    assert {"t": "info", "s": rows} in rig.step()
+    for key in ("C: free", "PC on for", "calc.exe", ["C: free"], None):
+        rig.tell({"t": "page", "k": key})
+    assert rig.info.opened == ["C: free"]
 
 
 def test_the_app_ends_with_the_program_that_keeps_it() -> None:

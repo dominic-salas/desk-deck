@@ -22,6 +22,7 @@ def test_a_whole_file_even_with_a_mark_in_front(tmp_path: Path) -> None:
 [ai]
 port = 9000
 settle_seconds = 5
+unsure_after_minutes = 0
 [[ai.source]]
 id = "ollama"
 name = "Local model"
@@ -36,6 +37,7 @@ graphics_percent = 30
 game_graphics_gb = 10.5
 [board]
 flip = true
+song = false
 hotkey = "Ctrl + Shift+m"
 """,
         encoding="utf-8-sig",
@@ -43,6 +45,7 @@ hotkey = "Ctrl + Shift+m"
     config = load(path)
     (source,) = config.sources
     assert (config.port, config.settle, config.flip) == (9000, 5.0, True)
+    assert (config.unsure_after, config.song) == (0.0, False)
     assert (source.name, source.listen) == ("Local model", 11435)
     assert config.limits == Limits(graphics_percent=30.0, game_graphics_gb=10.5)
     assert config.hotkey == (0x11, 0x10, 0x4D)
@@ -61,6 +64,8 @@ hotkey = "Ctrl + Shift+m"
         ("[board]\nhotkey = 'shift'", "a shortcut such as"),
         ("[board]\nhotkey = 'x+ctrl'", "a shortcut such as"),
         ("[board]\nhotkey = 'ctrl+ctrl+x'", "a shortcut such as"),
+        ("[ai]\nunsure_after_minutes = -1", "from 0 to 10000"),
+        ("[board]\nsong = 1", "true or false"),
         ("[board]\nhotkey = 7", "a shortcut such as"),
         ("[ai]\nport = true", "1024 to 65535"),
         ("[ai.source]\nid = 'a'", "[[ai.source]]"),

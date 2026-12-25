@@ -1,3 +1,4 @@
+#include <cstring>
 #include <initializer_list>
 #include <string>
 #include <vector>
@@ -28,20 +29,24 @@ struct Fake : Output {
 
 struct Panel : Sink {
     uint16_t buf[kStripPixels];
+    uint16_t px[kScreenW * kScreenH] = {};
     long sent = 0;
     bool outside = false;
     uint16_t* acquire() override { return buf; }
-    void send(const Rect& r, const uint16_t*) override {
+    void send(const Rect& r, const uint16_t* from) override {
         sent += long(r.w) * r.h;
         if (r.x < 0 || r.y < 0 || r.x + r.w > kScreenW || r.y + r.h > kScreenH ||
             size_t(r.w) * r.h > kStripPixels)
             outside = true;
+        else
+            for (int y = 0; y < r.h; ++y, from += r.w)
+                memcpy(px + (r.y + y) * kScreenW + r.x, from, size_t(r.w) * sizeof *from);
     }
 };
 
 struct Rig {
     Fake out;
-    App app{out, "0.3.0", "ili9341"};
+    App app{out, "0.4.0", "ili9341"};
     Ui ui{app};
     Panel panel;
     Compositor screen{panel, ui, kBarH};
@@ -255,7 +260,7 @@ TEST(volume_follows_the_finger_at_a_limited_rate) {
     r.frames(100);
     r.go(Page::Buttons);
     r.line("{\"t\":\"audio\",\"vol\":50}");
-    r.drag(30, 150, 30, 40, 600);
+    r.drag(30, 150, 30, 73, 600);
     CHECK(r.m().volume == 83 && r.app.page() == int(Page::Buttons));
     int sent = r.out.count("\"vol\"");
     CHECK(sent >= 3 && sent <= 13);  // about one per 66 ms, and the last
@@ -674,10 +679,10 @@ TEST(a_volume_drag_turns_the_page_only_when_sideways) {
     r.frames(100);
     r.go(Page::Buttons);
     r.line("{\"t\":\"audio\",\"mic\":false,\"vol\":50}");
-    stroke(r, 36, 100, 40, 40, 200);
+    stroke(r, 30, 150, 34, 76, 200);
     CHECK(r.app.page() == int(Page::Buttons));
-    CHECK(r.out.count("\"v\":80,\"end\":true") == 1);
-    stroke(r, 36, 100, 180, 104, 120);
+    CHECK(r.out.count("\"v\":78,\"end\":true") == 1);
+    stroke(r, 30, 100, 180, 104, 120);
     CHECK(r.app.page() == int(Page::Home));
 }
 
@@ -1040,4 +1045,104 @@ TEST(a_page_caught_past_the_first_still_turns_forward) {
     r.drag(220, 40, 120, 40, 80);
     r.frames(1500);
     CHECK(r.app.page() == int(Page::Home));
+}
+
+TEST(a_row_of_more_is_cleared_first_and_then_opens_its_page) {
+    Rig r;
+    r.line("{\"t\":\"info\",\"s\":[[\"PC on for\",\"2 h\",0,\"clock\"],[\"D: free\",\"8 GB\",1,\"disk\",true]]}");
+    r.go(Page::More);
+    r.tap(100, geo::kInfoH / 2);  // the flagged one is first
+    CHECK(r.out.count("\"t\":\"clear\"") == 1 && r.out.count("\"t\":\"page\"") == 0);
+    r.frames(400);
+    r.tap(100, geo::kInfoH / 2);
+    CHECK(r.out.count("{\"t\":\"page\",\"k\":\"D: free\"}") == 1);
+    CHECK(!std::strcmp(r.m().note.name, "D: free"));
+    r.frames(4000);
+    r.tap(100, geo::kInfoH * 3 / 2);  // nothing is behind this one
+    CHECK(r.out.count("\"t\":\"page\"") == 1);
+}
+
+TEST(the_song_is_shown_until_the_pc_says_otherwise) {
+    Rig r;
+    r.line("{\"t\":\"media\",\"on\":true,\"title\":\"Song\",\"artist\":\"Someone\"}");
+    CHECK(r.m().playing && !std::strcmp(r.m().song, "Song") && !std::strcmp(r.m().artist, "Someone"));
+    r.line("{\"t\":\"media\",\"on\":false}");
+    CHECK(!r.m().song[0] && !r.m().playing);
+}
+
+TEST(nothing_to_press_is_smaller_than_a_finger_needs) {
+    for (int i = 0; i < kPageKeys; ++i) {
+        const Rect a = geo::keyRect(i);
+        CHECK(a.w >= 40 && a.h >= 40 && a.x + a.w <= kScreenW && a.y + a.h <= kBodyH - 4);
+        for (int j = 0; j < i; ++j) {
+            const Rect b = geo::keyRect(j);
+            CHECK(a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h);
+        }
+    }
+    for (int i = 0; i < kPageKeys; ++i) CHECK(geo::homeRect(i).w >= 40 && geo::homeRect(i).h >= 40);
+    for (const Rect& r : {geo::kVolume, geo::kAlertGo, geo::kAlertLater, geo::kPanelLeft, geo::kPanelRight})
+        CHECK(r.w >= 40 && r.h >= 40);
+    CHECK(geo::kInfoH >= 40 && geo::kRowH >= 40 && geo::kQuietH >= 40 && geo::kClearAllH >= 40);
+}
+
+TEST(what_came_in_pixels_ends_clear) {
+    // every way there must end in the picture that a fresh drawing gives
+    Rig r;
+    r.stats();
+    r.frames(1500);
+    auto whole = [&] {
+        std::vector<uint16_t> seen(r.panel.px, r.panel.px + kScreenW * kScreenH);
+        r.screen.invalidateAll();
+        r.app.render(r.screen, r.now);
+        return !memcmp(seen.data(), r.panel.px, sizeof r.panel.px);
+    };
+    CHECK(whole());
+    r.go(Page::Buttons);
+    CHECK(whole());
+    r.drag(280, 100, 60, 100), r.frames(1000);
+    CHECK(whole());
+    r.alert("a1"), r.frames(150);
+    CHECK(r.m().alertShown < 1);
+    r.frames(400);
+    CHECK(whole());
+    r.tap(240, 205), r.frames(400);
+    CHECK(whole() && r.m().alertShown == 0);
+}
+
+TEST(a_notice_keeps_its_title_until_it_is_gone) {
+    Rig r;
+    r.stats();
+    r.frames(1000);
+    r.line(R"({"t":"note","name":"Nice title here","line":"x"})");
+    r.frames(600);
+    std::vector<uint16_t> title;
+    for (int y = 6; y < 20; ++y)
+        for (int x = 50; x < 90; ++x) title.push_back(r.panel.px[y * kScreenW + x]);
+    r.tap(200, 25);
+    bool leaving = false;
+    for (int i = 0; i < 6; ++i) {
+        r.frames(10);
+        if (r.m().noteShown < 0.25f || r.m().noteShown >= 1) continue;
+        leaving = true;  // the wipe has not reached the title yet
+        size_t n = 0;
+        bool same = true;
+        for (int y = 6; y < 20; ++y)
+            for (int x = 50; x < 90; ++x) same &= title[n++] == r.panel.px[y * kScreenW + x];
+        CHECK(same);
+    }
+    CHECK(leaving);
+}
+
+TEST(may_need_you_and_not_sure_are_told_apart_and_put_down_with_a_tap) {
+    Rig r;
+    r.line("{\"t\":\"ai\",\"n\":3,\"s\":[[\"a\",\"Sure\",\"work\",2],[\"b\",\"Silent\",\"odd\",130],"
+           "[\"c\",\"Asks\",\"maybe\",1]]}");
+    CHECK(r.m().rows[1].state == State::Odd && r.m().rows[2].state == State::Maybe);
+    AiList list = r.app.aiList();
+    CHECK(list.items[0].row == 2 && list.items[1].row == 0 && list.items[2].row == 1);
+    CHECK(!list.items[0].card && !r.m().alerting && r.app.newestNeed() < 0);
+    r.go(Page::Ai);
+    r.tap(100, geo::kRowH / 2);
+    CHECK(r.out.count("{\"t\":\"open\",\"id\":\"c\"}") == 1);
+    CHECK(!std::strcmp(r.m().note.line, "Marked as seen"));
 }

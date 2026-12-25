@@ -27,7 +27,7 @@ Windows: sound, load, disks, buttons ---------+
 | `ai_proxy.py` | Watches an LLM server from in front of it |
 | `pc_info.py` | The rows of the More page |
 | `stats.py`, `audio.py`, `actions.py` | Load and temperature, mute and volume, the buttons |
-| `media.py` | Play, back and skip through Windows' media controls, and whether something plays |
+| `media.py` | Play, back and skip through Windows' media controls, and what is on |
 | `foreground.py` | Whether the window in front would get keys |
 | `keep.py` | What the Windows task runs: starts `app.py`, and again if it dies |
 | `flags.py` | Which flags you have cleared, also after a restart |
@@ -64,7 +64,7 @@ Single parts: in `pc`, `.venv\Scripts\python -m pytest tests\test_app.py`, `.ven
 
 **An AI.** Usually only a block in `config.toml`; see [docs/AI.md](docs/AI.md).
 
-**A row on the More page.** Add a method like `_uptime_row` to `pc/pc_info.py` and list it in `_rows()`. The board needs no change.
+**A row on the More page.** Add a method like `_uptime_row` to `pc/pc_info.py` and list it in `_rows()`. For a tap that opens something, add its label to `_target()`. The board needs no change.
 
 **What a button does.** Change its `case` in `Actions.perform()`, `pc/actions.py`. Its words and icon are in `Ui::buttons()`, `ui.cpp`.
 
@@ -78,11 +78,11 @@ Single parts: in `pc`, `.venv\Scripts\python -m pytest tests\test_app.py`, `.ven
 
 ## Where it stands
 
-Version 0.3.0, December 2026. Everything in the README is built.
+Version 0.4.0, December 2026. Everything in the README is built.
 
 **Tested**
 
-- The board's code runs on the PC: 124 tests with simulated touches and messages, and a picture of every screen, each one looked at.
+- The board's code runs on the PC: 130 tests with simulated touches and messages, and a picture of every screen, each one looked at.
 - The PC program: tests for every part, and one that runs the whole program against a pretend board with a real AI input and a pretend LLM server.
 - Both board programs, `E32R28T` and `CYD`, build.
 - Graphics memory and temperature were read from a real NVIDIA card.
@@ -97,7 +97,8 @@ Version 0.3.0, December 2026. Everything in the README is built.
 - Ollama, LM Studio, llama.cpp and Claude Code have not been connected for real; the tests imitate their traffic.
 - `.\deck flash` and the whole setup have not been run from a fresh download, and nothing has been tried on Windows 10.
 - The limits in `[game]` are estimates. Nobody has played a game against them yet; the verdicts are there to correct them.
-- The media buttons: whether something plays was read from Windows for real, but no real player was paused or skipped.
+- The media buttons: whether something plays was read from Windows for real, but no real player was paused or skipped, and no real title was shown.
+- Opening a drive or Task Manager from the More page, and an AI that goes silent for two hours, outside the tests.
 - A second microphone for calls, and an administrator's window in front.
 - Games with Vanguard, Ricochet or other strict anti-cheat. The code gives them no reason to complain, but nobody has tried.
 - PCs without an NVIDIA card: the readings should show `--` and the block should stay grey.

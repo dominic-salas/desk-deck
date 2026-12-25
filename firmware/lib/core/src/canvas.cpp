@@ -38,6 +38,30 @@ void Canvas::fill(int x, int y, int w, int h, uint16_t c) {
     }
 }
 
+void Canvas::pixelate(const Rect& r, int size) {
+    const Rect old = narrow(r.x, r.y, r.w, r.h), in = clip;
+    clip = old;
+    if (!in.w || !in.h) return;
+    const int skip = size > 8 ? 2 : 1;
+    for (int top = in.y / size * size; top < in.y + in.h; top += size)
+        for (int left = in.x / size * size; left < in.x + in.w; left += size) {
+            const int x0 = left > in.x ? left : in.x, y0 = top > in.y ? top : in.y;
+            const int x1 = left + size < in.x + in.w ? left + size : in.x + in.w;
+            const int y1 = top + size < in.y + in.h ? top + size : in.y + in.h;
+            uint32_t red = 0, green = 0, blue = 0, count = 0;
+            for (int y = y0; y < y1; y += skip) {
+                const uint16_t* p = px + size_t(y - area.y) * area.w + (x0 - area.x);
+                for (int x = x0; x < x1; x += skip, p += skip, ++count)
+                    red += *p >> 11, green += (*p >> 5) & 63, blue += *p & 31;
+            }
+            const uint16_t mean = uint16_t(red / count << 11 | green / count << 5 | blue / count);
+            for (int y = y0; y < y1; ++y) {
+                uint16_t* p = px + size_t(y - area.y) * area.w + (x0 - area.x);
+                for (int x = x0; x < x1; ++x) *p++ = mean;
+            }
+        }
+}
+
 Rect Canvas::narrow(int x, int y, int w, int h) {
     Rect old = clip;
     x += ox;

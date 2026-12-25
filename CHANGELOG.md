@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 (2026-12-25)
+
+Update both sides: `.\deck setup`, `.\deck flash`, then `.\deck restart`. Like the versions before it, this one has not been run on a real board yet.
+
+- The Buttons page shows the song and artist. `song = false` under `[board]` hides them.
+- The volume slider is smaller, and nothing to press is under 40 pixels.
+- Two new states for an AI. "May need you" is a flag it can send when it has ended and may be asking something. "Not sure" appears by itself when an AI at work has said nothing for two hours; change that with `unsure_after_minutes`.
+- On the More page, a tap on a drive opens it and a tap on a graphics card row opens Task Manager.
+- Alerts and banners come in as pixels that get clear, and the gaming panel slides up. Swipes stay as they were.
+- "Your turn" stands out, long names get smaller before they are cut, and a button that failed shows a cross.
+- The board reads the cable in blocks instead of one byte at a time.
+
 ## 0.3.0 (2026-12-25)
 
 Update both sides: `.\deck setup`, `.\deck flash`, then `.\deck restart`.

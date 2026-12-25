@@ -41,7 +41,7 @@ struct Silent : Output {
 
 struct Shot {
     Silent out;
-    App app{out, "0.3.0", "ili9341"};
+    App app{out, "0.4.0", "ili9341"};
     Ui ui{app};
     Frame frame;
     Compositor screen{frame, ui, kBarH};
@@ -100,7 +100,7 @@ struct Shot {
     void info() {
         line("{\"t\":\"info\",\"s\":[[\"GPU memory\",\"9.2 of 24 GB\",0,\"gpu\"],"
              "[\"GPU temperature\",\"61\u00b0\",0,\"temp\"],[\"Models loaded\",\"2\",0,\"model\"],"
-             "[\"C: free\",\"212 GB of 931 GB\",0,\"disk\"],[\"D: free\",\"1.4 TB of 1.8 TB\",0,\"disk\"],"
+             "[\"C: free\",\"212 GB of 931 GB\",0,\"disk\",true],[\"D: free\",\"1.4 TB of 1.8 TB\",0,\"disk\",true],"
              "[\"PC on for\",\"3 days\",0,\"clock\"]]}");
     }
 };
@@ -148,10 +148,24 @@ int main(int argc, char** argv) {
         s.line("{\"t\":\"audio\",\"mic\":true,\"all\":true,\"vol\":40}");
         s.keep = "{\"t\":\"game\",\"s\":\"busy\"}", s.line(s.keep);
         s.run(1500), s.save("home_hot_muted");
-        s.line("{\"t\":\"media\",\"on\":true}");
+        s.line("{\"t\":\"media\",\"on\":true,\"title\":\"A long song title that does not fit in the line\","
+               "\"artist\":\"An artist with friends\"}");
         s.go(Page::Home), s.save("home_playing");
         s.go(Page::Buttons), s.save("buttons_muted");
         s.go(Page::Pc), s.save("pc_hot");
+    }
+    {
+        Shot s(dir);
+        s.usual();
+        s.ai("[\"a\",\"Coding agent\",\"maybe\",4],[\"b\",\"Overnight job\",\"odd\",190,\"clock\"],"
+             "[\"c\",\"Research agent\",\"wait\",2],[\"d\",\"A rather long name here\",\"maybe\",75]", 4);
+        s.line("{\"t\":\"media\",\"on\":true,\"title\":\"Song title\",\"artist\":\"Artist\"}");
+        s.run(1500), s.save("home_unsure");
+        s.go(Page::Ai), s.save("ai_unsure");
+        s.go(Page::Buttons), s.save("buttons_song");
+        s.ai("[\"b\",\"Overnight job\",\"odd\",190,\"clock\"]", 1);
+        s.go(Page::Home), s.save("home_not_sure");
+        s.info(), s.run(100), s.go(Page::More), s.tap(100, 140), s.run(400), s.save("more_opening");
     }
     {
         Shot s(dir);
@@ -192,6 +206,8 @@ int main(int argc, char** argv) {
         Rect r = geo::keyRect(5);
         s.tap(r.x + 30, r.y + 30), s.line("{\"t\":\"did\",\"k\":\"task\",\"ok\":true}");
         s.run(100), s.save("sent");
+        s.run(1500), s.tap(r.x + 30, r.y + 30), s.line("{\"t\":\"did\",\"k\":\"task\",\"ok\":false}");
+        s.run(100), s.save("failed");
     }
     for (const char* levels : {"000", "100", "111"}) {
         Shot s(dir);

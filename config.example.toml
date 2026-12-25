@@ -8,6 +8,8 @@ port = 8765
 # An AI that starts again within this many seconds is still on the same job,
 # so an agent that makes many calls gives one "output ready" at the end.
 settle_seconds = 2
+# An AI at work that has said nothing for this long shows as "Not sure". 0 switches that off.
+unsure_after_minutes = 120
 
 # One block for each AI, up to 16. The name is what the board shows, so choose one
 # that you do not mind others seeing.
@@ -61,5 +63,7 @@ game_memory_gb = 8       # memory to keep free for a game
 # What the keyboard button on Home presses: ctrl, shift, alt or win, then one key, such as
 # "ctrl+shift+m". Windows + D shows the desktop. Empty switches the button off.
 hotkey = "win+d"
+# The song and artist on the Buttons page. In a browser that can be the title of a video.
+song = true
 # Take out the # to turn the picture upside down, for a stand with the USB plug on the other side.
 #flip = true

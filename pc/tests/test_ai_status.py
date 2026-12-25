@@ -106,7 +106,12 @@ def test_each_ask_has_its_own_alert_and_ends_with_the_state(seen: Seen) -> None:
 
 def test_a_tap_opens_the_page_and_puts_down_what_has_ended(seen: Seen) -> None:
     row = seen.ai.sessions()[1].id
-    for state, after in (("ready", "idle"), ("stopped", "idle"), ("working", "work")):
+    for state, after in (
+        ("ready", "idle"),
+        ("stopped", "idle"),
+        ("may_need_you", "idle"),
+        ("working", "work"),
+    ):
         seen.ai.report("code", state)
         seen.ai.open_session(row)
         assert seen.states()[1] == after
@@ -115,3 +120,36 @@ def test_a_tap_opens_the_page_and_puts_down_what_has_ended(seen: Seen) -> None:
     seen.ai.open_session(seen.asks[0].id)
     assert seen.states()[0] == "need" and seen.pages == ["http://localhost:3000"]
     seen.ai.open_session("nobody")
+
+
+def test_work_that_nobody_confirms_becomes_not_sure() -> None:
+    clock, changes = Clock(), []
+    sources = (Source("code", "Code"), Source("llm", "LLM", server="http://127.0.0.1:1", listen=2))
+    ai = AiStatus(sources, 0, clock, unsure_after=60)
+    ai.on_change = lambda: changes.append(1)
+    ai.report("code", "working")
+    ai.report("llm", "working")
+    clock.now += 50
+    ai.report("code", "working")  # still there
+    clock.now += 50
+    ai.look()
+    assert [s.state for s in ai.sessions()] == ["work", "work"] and len(changes) == 2
+    clock.now += 10
+    ai.look()
+    ai.look()
+    code, llm = ai.sessions()  # a watched server says by itself when it ends
+    assert (code.state, code.since, llm.state) == ("odd", 150.0, "work") and len(changes) == 3
+    ai.report("code", "working")
+    assert ai.sessions()[0].state == "work" and len(changes) == 4
+    assert ai.sessions()[0].since == 100.0
+    clock.now += 60
+    ai.open_session(code.id)
+    assert ai.sessions()[0].state == "idle"
+
+
+def test_never_not_sure_if_switched_off() -> None:
+    clock = Clock()
+    ai = AiStatus(SOURCES, 0, clock)
+    ai.report("code", "working")
+    clock.now += 1_000_000
+    assert ai.sessions()[1].state == "work"

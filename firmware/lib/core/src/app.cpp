@@ -67,6 +67,7 @@ void App::restart() {
     for (int16_t& u : m_.why.use) u = -1;
     m_.panel = m_.judged = m_.undo = false;
     m_.playing = false;
+    m_.song[0] = m_.artist[0] = '\0';
     refind();
     changed();
 }
@@ -173,6 +174,8 @@ void App::onLine(const char* line, size_t length, uint32_t now) {
             break;
         case MsgType::Media:
             m_.playing = m.playing;
+            memcpy(m_.song, m.song, sizeof m_.song);
+            memcpy(m_.artist, m.artist, sizeof m_.artist);
             break;
         case MsgType::Did:
             if (m_.flashing && m_.flashKey == m.key && m_.answer == Answer::Waiting) {
@@ -197,7 +200,7 @@ void App::addAlert(const Alert& alert, uint32_t now) {
                 alertSince_ = now;
                 m_.alerting = true;
                 m_.panel = false;
-                m_.note.name[0] = '\0';
+                dropNote();
             }
             led_.since = now;  // a new one starts the urgent flashing again
             out_.chime();
@@ -388,8 +391,8 @@ AiList App::aiList() const {
         item = {uint8_t(row), 0, int16_t(y), kScreenW, int16_t(card ? geo::kTopRowH : geo::kRowH), card, false};
         y += item.h;
     };
-    // What needs you newest first, then what else waits, stopped, ready and working. One
-    // that was dealt with takes one grey row below them, then come the quiet ones.
+    // What needs you newest first, then what else waits, stopped, may need you, ready, working
+    // and not known. One that was dealt with takes one grey row below them, then come the quiet ones.
     bool used[kMaxRows] = {};
     for (;;) {
         int best = -1;
@@ -401,7 +404,7 @@ AiList App::aiList() const {
         used[best] = true;
         add(best);
     }
-    for (State s : {State::Wait, State::Fail, State::Done, State::Work})
+    for (State s : {State::Wait, State::Fail, State::Maybe, State::Done, State::Work, State::Odd})
         for (int i = 0; i < m_.rowCount; ++i)
             if (m_.rows[i].state == s) add(i);
     for (int i = 0; i < m_.rowCount; ++i)
@@ -485,10 +488,10 @@ Target App::exact(int x, int y, int page) const {
             break;
         }
         case Page::Buttons:
-            if (x < 74) return {Hit::Volume, 0};
+            if (y >= geo::kVolume.y - 2 && x < geo::kVolume.x + geo::kVolume.w + 3) return {Hit::Volume, 0};
             for (int i = 0; i < kPageKeys; ++i) {
                 Rect r = geo::keyRect(i);
-                if (inside(x, y, r.x - 1, r.y - 3, r.w + 4, r.h + 6)) return {Hit::Key, uint8_t(i)};
+                if (inside(x, y, r.x - 2, r.y - 2, r.w + 4, r.h + 4)) return {Hit::Key, uint8_t(i)};
             }
             break;
         case Page::Pc:
@@ -501,8 +504,9 @@ Target App::exact(int x, int y, int page) const {
                 top += geo::kClearAllH;
             }
             int i = y < top ? -1 : (y - top) / geo::kInfoH;
-            if (i >= 0 && i < m_.infoCount && m_.info[m_.infoOrder[i]].level)
-                return {Hit::Info, m_.infoOrder[i]};
+            if (i < 0 || i >= m_.infoCount) break;
+            const InfoRow& row = m_.info[m_.infoOrder[i]];
+            if (row.level || row.opens) return {Hit::Info, m_.infoOrder[i]};
             break;
         }
         default:
@@ -762,6 +766,24 @@ void App::cancelTouch(uint32_t now) {
     slid_ = glowing_ = false;
     mode_ = Mode::None;
     m_.pressed = {Hit::None, 0};
+    changed();
+}
+
+void App::dropNote() {
+    if (!m_.note.name[0]) return;
+    m_.noteInitial = m_.note.name[0];  // still drawn while it leaves
+    m_.note.name[0] = '\0';
+}
+
+// Says what a tap on a row did.
+void App::opening(const char* name, InfoIcon icon, bool opens, uint32_t now) {
+    Note n{};
+    snprintf(n.name, sizeof n.name, "%s", name);
+    snprintf(n.line, sizeof n.line, "%s", opens ? "Opening on your PC" : "Marked as seen");
+    n.icon = icon;
+    n.go = Page::None;
+    m_.note = n;
+    noteSince_ = now;
 }
 
 void App::setVolume(int y, uint32_t now) {
@@ -829,7 +851,15 @@ void App::act(Target target, uint32_t now) {
             }
             break;
         case Hit::Info:
-            clearInfo(target.index);
+            if (m_.info[target.index].level) {
+                clearInfo(target.index);
+                cardGoneAt_ = now;
+            } else if (m_.connected && now - cardGoneAt_ >= kBounceMs) {  // the next tap opens it
+                char line[96];
+                encodePage(line, sizeof line, m_.info[target.index].label);
+                out_.send(line);
+                opening(m_.info[target.index].label, m_.info[target.index].icon, true, now);
+            }
             break;
         case Hit::ClearAll:
             for (int i = 0; i < m_.infoCount; ++i) clearInfo(m_.infoOrder[i]);
@@ -860,25 +890,18 @@ void App::act(Target target, uint32_t now) {
                 reply("open", m_.rows[target.index].id);
                 const Session& s = m_.rows[target.index];
                 const bool asking = s.state == State::Need && !s.cleared;
-                const bool ended = s.state == State::Done || s.state == State::Fail;
+                const bool ended = s.state == State::Done || s.state == State::Fail ||
+                                   s.state == State::Maybe || s.state == State::Odd;
                 if (asking) cardGoneAt_ = now;
                 clearSession(s.id);
                 measure();
-                if (!s.opens && !asking && !ended) break;
-                const char* line = s.opens ? "Opening on your PC" : "Marked as seen";
-                Note n{};
-                memcpy(n.name, s.name, sizeof n.name);
-                snprintf(n.line, sizeof n.line, "%s", line);
-                n.icon = InfoIcon::Ai;
-                n.go = Page::None;
-                m_.note = n;
-                noteSince_ = now;
+                if (s.opens || asking || ended) opening(s.name, InfoIcon::Ai, s.opens, now);
             }
             break;
         case Hit::NoteBar:
             if (m_.note.go != Page::None) m_.panel = false;
             goTo(m_.note.go);
-            m_.note.name[0] = '\0';
+            dropNote();
             break;
         case Hit::AlertGo:
         case Hit::AlertLater:
@@ -921,7 +944,7 @@ void App::tick(uint32_t now) {
     if (m_.note.name[0]) {
         uint32_t life = m_.note.warn || m_.note.hot ? kWarnNoteMs : kNoteMs;
         if (now - noteSince_ >= life) {
-            m_.note.name[0] = '\0';
+            dropNote();
             changed();
         }
     }
@@ -975,16 +998,15 @@ void App::render(Compositor& screen, uint32_t now) {
     };
     bool needs = newestNeed() >= 0;
     glide(m_.redShown, needs ? 1 : 0, 11);
-    glide(m_.noteShown, m_.note.name[0] ? 1 : 0, 14);
-    auto open = [&](float& v, bool on) {  // at an even speed, and closes quickly
-        if (!on) return glide(v, 0, 14);
-        float next = v + seconds / 0.32f;
-        next = next > 1 ? 1 : next;
+    auto open = [&](float& v, bool on, float within) {  // at an even speed, and closes quickly
+        float next = on ? v + seconds / within : v - seconds / 0.14f;
+        next = next > 1 ? 1 : next < 0 ? 0 : next;
         moving |= next != v;
         v = next;
     };
-    open(m_.alertShown, m_.alerting);
-    open(m_.panelShown, m_.panel);
+    open(m_.noteShown, m_.note.name[0], 0.28f);
+    open(m_.alertShown, m_.alerting, 0.28f);
+    open(m_.panelShown, m_.panel, 0.18f);
     for (int i = 0; i < 4; ++i) {
         float v = readingOf(m_.stats, i) < 0 ? 0 : tween_[i].value(now);
         moving |= v != m_.shown[i];

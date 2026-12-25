@@ -9,6 +9,7 @@ from typing import Any
 
 import psutil
 
+from actions import shell_execute
 from ollama import ollama_models
 from provider import StubInfo
 from stats import Gpu, read_gpus
@@ -36,6 +37,7 @@ class PcInfo(StubInfo):
         ollama: Callable[[], list[dict[str, Any]]] = ollama_models,
         clock: Callable[[], float] = time.time,
         gpus: Callable[[], list[Gpu]] = read_gpus,
+        show: Callable[[str], object] = shell_execute,
     ) -> None:
         super().__init__()
         self._disks = tuple(disks)
@@ -45,6 +47,7 @@ class PcInfo(StubInfo):
         self._ollama = ollama
         self._clock = clock
         self._gpus = gpus
+        self._show = show
         self._shown: list[Row] = []
         self._low: dict[str, bool] = {}
         self._stop = threading.Event()
@@ -63,6 +66,13 @@ class PcInfo(StubInfo):
 
     def rows(self) -> Sequence[Row]:
         return self._shown
+
+    def opens(self, label: str) -> bool:
+        return bool(_target(label))
+
+    def open_row(self, label: str) -> None:
+        if target := _target(label):
+            self._show(target)
 
     def _run(self) -> None:
         while not self._stop.is_set():
@@ -119,6 +129,13 @@ class PcInfo(StubInfo):
     def _model_row(self) -> list[Row]:
         # How many and not which: a model's name can say what it is used for.
         return [("Models loaded", str(len(self._ollama())), 0, "model", "")]
+
+
+def _target(label: str) -> str:
+    """What a tap on a row opens: the drive itself, or Task Manager for a graphics card."""
+    if label.endswith(": free"):
+        return f"{label[0]}:\\"
+    return "taskmgr.exe" if label.startswith("GPU") else ""
 
 
 def _size(count: float) -> str:

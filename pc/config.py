@@ -62,6 +62,8 @@ class Config:
     heavy: tuple[str, ...] = ()
     flip: bool | None = None  # None: leave the board as it is
     limits: Limits = Limits()
+    unsure_after: float = 120.0  # minutes without a word from an AI at work, 0 for never
+    song: bool = True
     hotkey: tuple[int, ...] = (0x5B, 0x44)  # virtual keys: Windows + D, the desktop
 
 
@@ -78,9 +80,9 @@ def load(path: Path) -> Config:
 def parse(data: dict[str, Any]) -> Config:
     _only(data, ("ai", "pc", "game", "board"), "the file")
     ai, pc, game, board = (_table(data, name) for name in ("ai", "pc", "game", "board"))
-    _only(ai, ("port", "settle_seconds", "source"), "[ai]")
+    _only(ai, ("port", "settle_seconds", "unsure_after_minutes", "source"), "[ai]")
     _only(pc, ("disks", "heavy_programs"), "[pc]")
-    _only(board, ("flip", "hotkey"), "[board]")
+    _only(board, ("flip", "hotkey", "song"), "[board]")
     listed = ai.get("source", [])
     if not isinstance(listed, list) or not all(isinstance(s, dict) for s in listed):
         raise ConfigError("write each AI under its own [[ai.source]]")
@@ -93,6 +95,12 @@ def parse(data: dict[str, Any]) -> Config:
     settle = ai.get("settle_seconds", Config.settle)
     if type(settle) not in (int, float) or not 0 <= settle <= 600:
         raise ConfigError("[ai] settle_seconds is a number from 0 to 600")
+    unsure = ai.get("unsure_after_minutes", Config.unsure_after)
+    if type(unsure) not in (int, float) or not 0 <= unsure <= 10_000:
+        raise ConfigError("[ai] unsure_after_minutes is a number from 0 to 10000")
+    song = board.get("song", Config.song)
+    if type(song) is not bool:
+        raise ConfigError("[board] song is true or false")
     flip = board.get("flip")
     if flip is not None and type(flip) is not bool:
         raise ConfigError("[board] flip is true or false")
@@ -104,6 +112,8 @@ def parse(data: dict[str, Any]) -> Config:
         _strings(pc, "heavy_programs"),
         flip,
         _limits(game),
+        float(unsure),
+        song,
         _hotkey(board.get("hotkey", "win+d")),
     )
 

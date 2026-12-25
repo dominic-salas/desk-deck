@@ -1,5 +1,7 @@
 #include "ui.h"
 
+#include "glitch.h"
+
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -98,8 +100,9 @@ void paragraph(Canvas& c, const Font& f, int x, int base, int step, const char* 
     }
 }
 
-// One AI as a bar: a rising light works, full green has output ready, full red
-// needs you, full white waits for you, split amber stopped, a stub is quiet.
+// One AI as a bar: a rising light works, full green has output ready, full red needs you,
+// full white waits for you, a low white one may need you, split amber stopped, a stub is
+// quiet. Four grey pieces: not known.
 void lane(Canvas& c, State s, int x, int y, int w, int h, uint32_t now, int k) {
     if (!c.touches(x, y, w, h)) return;
     if (s == State::Need) {
@@ -111,14 +114,17 @@ void lane(Canvas& c, State s, int x, int y, int w, int h, uint32_t now, int k) {
         c.fill(x, y, w, h, kOk);
     } else if (s == State::Wait) {
         c.fill(x, y, w, h, kBright);
+    } else if (s == State::Maybe) {
+        c.fill(x, y + h - h * 2 / 5, w, h * 2 / 5, kBright);
+    } else if (s == State::Odd) {
+        const int piece = (h - 9) / 4;
+        for (int i = 0; i < 4; ++i) c.fill(x, y + h - piece - i * (piece + 3), w, piece, grey(0x5c));
     } else if (s == State::Idle) {
         c.fill(x, y + h - 5, w, 5, kTrack);
-    } else {
-        c.fill(x, y, w, h, kTrack);
-        float phase = fmodf(now % 100000 * 0.0007f + k * 0.31f, 1.0f);
-        int light = h * 45 / 100, at = y + h - int((h + light) * phase);
-        int a = at > y ? at : y, b = at + light < y + h ? at + light : y + h;
-        if (b > a) c.fill(x, a, w, b - a, kBright);
+    } else {  // cells of 3 pixels, three of them lit, climbing
+        const int cells = (h + 1) / 4, head = int((now / 90 + k * 2) % uint32_t(cells + 3));
+        for (int i = 0; i < cells; ++i)
+            c.fill(x, y + h - 3 - i * 4, w, 3, i <= head && i > head - 3 ? kBright : kTrack);
     }
 }
 
@@ -130,6 +136,33 @@ void thumb(Canvas& c, const Model& m, int page) {
 
 bool down(const Model& m, Hit kind, int index = 0) {
     return m.pressed.kind == kind && m.pressed.index == index;
+}
+
+// Shows a box from its top or bottom edge on, behind one straight line.
+template <class Paint>
+void wipe(Canvas& c, const Rect& box, float shown, bool fromTop, Paint paint) {
+    const int tall = int(lroundf(box.h * (1 - (1 - shown) * (1 - shown))));
+    Rect old = c.narrow(box.x, fromTop ? box.y : box.y + box.h - tall, box.w, tall);
+    if (c.clip.w && c.clip.h) paint();
+    c.clip = old;
+}
+
+// What was there breaks up into pixels, and what comes gets clear.
+template <class Paint>
+void pixels(Canvas& c, const Rect& box, float shown, Paint paint) {
+    if (shown >= 1) return paint();
+    const PixelStep step = kPixels[int(shown * kPixelSteps)];
+    if (step.fresh) paint();
+    c.pixelate(box, step.size);
+}
+
+// Comes in pixels, and leaves behind a straight line.
+template <class Paint>
+void arrive(Canvas& c, const Rect& box, float shown, bool coming, bool fromTop, Paint paint) {
+    if (coming)
+        pixels(c, box, shown, paint);
+    else
+        wipe(c, box, shown, fromTop, paint);
 }
 
 }  // namespace
@@ -172,11 +205,11 @@ void Ui::home(Canvas& c) {
         text(c, fontSemi15, 12, 68, date, kDim);
     }
 
-    int work = 0, done = 0, stopped = 0, need = 0, waiting = 0;
+    int work = 0, done = 0, stopped = 0, need = 0, waiting = 0, maybe = 0, odd = 0;
     for (int i = 0; i < m.rowCount; ++i) {
         State s = m.rows[i].state;
-        work += s == State::Work, done += s == State::Done;
-        stopped += s == State::Fail;
+        work += s == State::Work, done += s == State::Done || s == State::Maybe;
+        stopped += s == State::Fail, maybe += s == State::Maybe, odd += s == State::Odd;
         waiting += s == State::Wait;
         if (s == State::Need) ++(m.rows[i].cleared ? waiting : need);
     }
@@ -201,7 +234,7 @@ void Ui::home(Canvas& c) {
         else if (waiting)
             snprintf(line, sizeof line, "%d waiting", waiting);
         else
-            snprintf(line, sizeof line, "All quiet");
+            snprintf(line, sizeof line, odd ? "Not sure" : "All quiet");
         text(c, fontBold20, x0, 48, line, kBright);
         if (stopped) {
             snprintf(line, sizeof line, "%d stopped", stopped);
@@ -209,11 +242,17 @@ void Ui::home(Canvas& c) {
         } else if (waiting && (work || done)) {
             snprintf(line, sizeof line, "%d waiting", waiting);
             text(c, fontBold16, x0, 66, line, kBright);
+        } else if (maybe) {
+            snprintf(line, sizeof line, "%d may need you", maybe);
+            text(c, fontSemi15, x0, 66, line, kBright);
         } else if (work && done) {
             snprintf(line, sizeof line, "%d ready", done);
             text(c, fontBold16, x0, 66, line, kOk);
         } else if (m.lost[0]) {
             text(c, fontSemi15, x0, 66, "no AI can report", kDim);
+        } else if (odd && !waiting) {
+            snprintf(line, sizeof line, "%d not sure", odd);
+            text(c, fontSemi15, x0, 66, work || done ? line : "no word for a while", kDim);
         } else {
             text(c, fontSemi15, x0, 66, work ? "none need you" : waiting ? "for you" : "nothing running", kDim);
         }
@@ -256,12 +295,12 @@ void Ui::home(Canvas& c) {
         if (isHot || down(m, Hit::Stat, i)) c.fill(x, geo::kStatY, 80, geo::kStatH, isHot ? kWarn : kRaised);
         if (i) c.fill(x, geo::kStatY, 1, geo::kStatH, kLine);
         uint16_t ink = isHot ? kInk : kBright;
-        text(c, fontSemi14, x + 6, geo::kStatY + 18, kStat[i].name, isHot ? kInk : kDim);
+        text(c, fontBar, x + 6, geo::kStatY + 18, kStat[i].name, isHot ? kInk : kDim);
         char value[12];
         number(value, reading(m, i));
         // three digits leave no room for the unit
         int unit = reading(m, i) < 0 || reading(m, i) > 99 ? 0 : textWidth(fontBold14, kStat[i].unit) + 1;
-        int end = text(c, fontCond24, x + 76 - unit - textWidth(fontCond24, value), geo::kStatY + 19, value, ink);
+        int end = text(c, fontCond24, x + (unit ? 74 : 77) - unit - textWidth(fontCond24, value), geo::kStatY + 19, value, ink);
         if (unit) text(c, fontBold14, end + 1, geo::kStatY + 19, kStat[i].unit, ink);
         int part = reading(m, i) < 0 ? 0 : reading(m, i) > 100 ? 100 : reading(m, i);
         const int y = geo::kStatY + geo::kStatH - 3;
@@ -316,8 +355,8 @@ void Ui::ai(Canvas& c) {
         const Icon* glyph = infoIcon(s.icon, true);
         if (item.quiet) {
             if (pressed) c.fill(item.x, y, item.w, item.h, kRaised);
-            icon(c, glyph ? *glyph : iconAi24, item.x + 10, y + 5, kDim);
-            drawTextFitted(c, fontSemi15, item.x + 40, y + 22, s.name, 116, kDim);
+            icon(c, glyph ? *glyph : iconAi24, item.x + 10, y + 8, kDim);
+            drawTextFitted(c, fontSemi15, item.x + 40, y + 25, s.name, 116, kDim);
         } else if (item.card) {
             c.fill(0, y, kScreenW, item.h, pressed ? kRedDown : kRed);
             icon(c, iconNeed24, 12, y + 11, kInk);
@@ -339,13 +378,18 @@ void Ui::ai(Canvas& c) {
                 c.fill(6, y + 7, 7, 27, grey(0x77));
             else
                 lane(c, s.state, 6, y + 7, 7, 27, m.now, item.row);
-            icon(c, glyph ? *glyph : iconAi24, 22, y + 8, waiting ? kDim : kBright);
+            // what can wait steps back, and what waits for you stands out
+            const bool asks = s.state == State::Wait, calm = waiting || s.state == State::Odd;
+            icon(c, glyph ? *glyph : iconAi24, 22, y + 8, calm ? kDim : kBright);
             const char* word = waiting ? "Waiting"
+                               : s.state == State::Maybe ? "May need you"
+                               : s.state == State::Odd ? "Not sure"
                                : s.state == State::Wait ? "Your turn"
                                : s.state == State::Fail ? "Stopped"
                                : s.state == State::Done ? "Ready"
                                                         : "Working";
-            uint16_t colour = waiting ? kDim
+            uint16_t colour = calm ? kDim
+                              : asks ? kInk
                               : s.state == State::Fail ? kWarn
                               : s.state == State::Done ? kOk
                                                        : kBright;
@@ -357,9 +401,17 @@ void Ui::ai(Canvas& c) {
                 right(c, fontSemi15, edge, y + 27, age, kDim);
                 edge -= textWidth(fontSemi15, age) + 7;
             }
-            right(c, fontBold17, edge, y + 27, word, colour);
-            int room = edge - textWidth(fontBold17, word) - 8 - 54;
-            drawTextFitted(c, fontCond24, 54, y + 29, s.name, room, waiting ? kDim : kBright);
+            const Font& face = calm || s.state == State::Maybe ? fontSemi15 : fontBold17;
+            if (asks) {
+                const int wide = textWidth(face, word) + 14;
+                c.roundRect({int16_t(edge - wide), int16_t(y + 8), int16_t(wide), 25}, 3, kBright, kBright);
+                edge -= 7;
+            }
+            right(c, face, edge, y + 27, word, colour);
+            int room = edge - textWidth(face, word) - (asks ? 12 : 10) - 54;
+            const bool fits = textWidth(fontCond24, s.name) <= room;  // smaller sooner than cut
+            drawTextFitted(c, fits ? fontCond24 : fontSemi17, 54, y + (fits ? 29 : 27), s.name, room,
+                           calm ? kDim : kBright);
         }
         if (!item.quiet) c.fill(0, y + item.h - 1, kScreenW, 1, kLine);
     }
@@ -377,16 +429,23 @@ void Ui::buttons(Canvas& c) {
         c.fill(f.x + 1, edge, f.w - 2, filled, m.audio.all == 1 ? grey(0x77) : kBright);
         char value[12];
         number(value, m.volume);
-        // the label is drawn twice, bright above the fill and dark inside it
+        // drawn twice, bright above the fill and dark inside it
         for (int pass = 0; pass < 2; ++pass) {
             uint16_t ink = pass ? kInk : kBright;
             Rect old = pass ? c.narrow(f.x, edge, f.w, f.y + f.h - edge)
                             : c.narrow(f.x, f.y, f.w, edge - f.y);
-            icon(c, m.audio.all == 1 ? iconAllOff26 : iconAll26, f.x + 17, f.y + 10, ink);
-            drawTextCentred(c, fontBold15, f.x + 30, f.y + 52, "Volume", ink);
-            drawTextCentred(c, fontCond32, f.x + 30, f.y + f.h - 12, value, ink);
+            icon(c, m.audio.all == 1 ? iconAllOff26 : iconAll26, f.x + 9, f.y + 8, ink);
+            drawTextCentred(c, fontCond28, f.x + f.w / 2, f.y + f.h - 11, value, ink);
             c.clip = old;
         }
+    }
+    // what is on, bright while it plays
+    const Rect& s = geo::kSong;
+    if (m.song[0]) {
+        drawTextFitted(c, fontBold17, s.x, s.y + 15, m.song, s.w, m.playing ? kBright : kDim);
+        drawTextFitted(c, fontSemi15, s.x, s.y + 30, m.artist, s.w, kDim);
+    } else {
+        text(c, fontSemi16, s.x, s.y + 22, m.playing ? "Playing" : "Nothing playing", kDim);
     }
     static const char* const names[kPageKeys] = {"Mic",  "Mic + sound",  "Back",           "Play",
                                                  "Skip", "Task Manager", "Capture screen", "Monitors off"};
@@ -403,18 +462,21 @@ void Ui::buttons(Canvas& c) {
         bool flash = m.flashing && m.flashKey == kKeys[i] && m.answer != Answer::Waiting;
         bool sent = flash && m.answer == Answer::Sent;
         int o = pressed ? 1 : 0;
-        const bool pause = kKeys[i] == Button::Play && m.playing;
-        const char* label = sent ? "Sent" : flash ? "Failed" : muted ? (i ? "All muted" : "Mic muted")
-                          : pause ? "Pause" : names[i];
-        if (wide) {
-            icon(c, muted ? (i ? iconDeafOff26 : iconMicOff26) : *glyphs[i], r.x + 5, r.y + 10 + o, ink);
-            text(c, fontBold15, r.x + 33, r.y + 29 + o, label, ink);
+        const bool failed = flash && !sent, pause = kKeys[i] == Button::Play && m.playing;
+        if (wide) {  // these show their new state themselves
+            const char* label = failed ? "Failed" : !muted ? names[i] : i ? "All muted" : "Mic muted";
+            const int x = r.x + (r.w - 30 - textWidth(fontBold16, label)) / 2;
+            icon(c, muted ? (i ? iconDeafOff26 : iconMicOff26) : *glyphs[i], x, r.y + 7 + o, ink);
+            text(c, fontBold16, x + 30, r.y + 26 + o, label, ink);
             continue;
         }
-        icon(c, sent ? iconDone32 : pause ? iconPause32 : *glyphs[i], r.x + r.w / 2 - 16, r.y + 4 + o, ink);
+        const Icon& glyph = sent ? iconDone32 : failed ? iconCross32 : pause ? iconPause32 : *glyphs[i];
+        icon(c, glyph, r.x + r.w / 2 - 16, r.y + (i < 5 ? 4 : 3) + o, ink);
+        if (i < 5) continue;  // the music keys say it with their pictures
         char first[24], second[24];
-        int lines = wrapText(fontBold15, label, r.w - 4, first, second, sizeof first);
-        int cx = r.x + r.w / 2, base = r.y + 49 + o;
+        int lines = wrapText(fontBold15, sent ? "Sent" : failed ? "Failed" : names[i], r.w - 12, first, second,
+                             sizeof first);
+        int cx = r.x + r.w / 2, base = r.y + 46 + o;
         drawTextCentred(c, fontBold15, cx, base, first, ink);
         if (lines > 1) drawTextCentred(c, fontBold15, cx, base + 14, second, ink);
     }
@@ -494,7 +556,7 @@ void Ui::more(Canvas& c) {
     if (m.clearAll) {
         if (c.touches(0, y, kScreenW, geo::kClearAllH)) {
             if (down(m, Hit::ClearAll)) c.fill(0, y, kScreenW, geo::kClearAllH, kRaised);
-            drawTextCentred(c, fontBold17, 160, y + 23, "Clear all", app_.flags() ? kBright : grey(0x77));
+            drawTextCentred(c, fontBold17, 160, y + 26, "Clear all", app_.flags() ? kBright : grey(0x77));
             c.fill(0, y + geo::kClearAllH - 1, kScreenW, 1, kLine);
         }
         y += geo::kClearAllH;
@@ -504,14 +566,16 @@ void Ui::more(Canvas& c) {
         if (!c.touches(0, y, kScreenW, geo::kInfoH)) continue;
         uint16_t colour = r.level ? kWarn : kBright;
         if (down(m, Hit::Info, m.infoOrder[i])) c.fill(0, y, kScreenW, geo::kInfoH, kRaised);
-        if (const Icon* glyph = infoIcon(r.icon, false)) icon(c, *glyph, 12, y + 8, colour);
-        text(c, fontSemi17, 42, y + 24, r.label, kDim);
-        int room = 320 - 60 - textWidth(fontSemi17, r.label);
+        if (const Icon* glyph = infoIcon(r.icon, false)) icon(c, *glyph, 12, y + 10, colour);
+        constexpr int kLabelW = 160;
+        const int label = textWidth(fontSemi17, r.label);
+        drawTextFitted(c, fontSemi17, 42, y + 26, r.label, kLabelW, kDim);
+        int room = 320 - 60 - (label < kLabelW ? label : kLabelW);
         int w = textWidth(fontBold17, r.value);
         if (w <= room)
-            right(c, fontBold17, 308, y + 24, r.value, colour);
+            right(c, fontBold17, 308, y + 26, r.value, colour);
         else
-            drawTextFitted(c, fontBold17, 308 - room, y + 24, r.value, room, colour);
+            drawTextFitted(c, fontBold17, 308 - room, y + 26, r.value, room, colour);
         c.fill(0, y + geo::kInfoH - 1, kScreenW, 1, kLine);
     }
 }
@@ -555,15 +619,16 @@ void Ui::paintFixed(Canvas& c) {
 
 void Ui::note(Canvas& c) {
     const Model& m = app_.model();
-    const Note& n = m.note;
-    int y = -52 + int(lroundf(52 * m.noteShown));
-    if (!c.touches(0, y, kScreenW, 52)) return;
+    if (!c.touches(0, 0, kScreenW, 52)) return;
+    // One that is leaving has already lost its first letter, which marks it as gone.
+    Note n = m.note;
+    if (!n.name[0]) n.name[0] = m.noteInitial;
     uint16_t accent = n.warn ? kWarn : kBright;
-    c.fill(0, y, kScreenW, 50, kRaised);
-    c.fill(0, y + 50, kScreenW, 2, accent);
-    if (const Icon* glyph = infoIcon(n.icon, true)) icon(c, *glyph, 14, y + 13, accent);
-    drawTextFitted(c, fontBold18, 50, y + 22, n.name, 258, kBright);
-    drawTextFitted(c, fontSemi15, 50, y + 40, n.line, 258, kDim);
+    c.fill(0, 0, kScreenW, 50, kRaised);
+    c.fill(0, 50, kScreenW, 2, accent);
+    if (const Icon* glyph = infoIcon(n.icon, true)) icon(c, *glyph, 14, 13, accent);
+    drawTextFitted(c, fontBold18, 50, 22, n.name, 258, kBright);
+    drawTextFitted(c, fontSemi15, 50, 40, n.line, 258, kDim);
 }
 
 void Ui::alert(Canvas& c) {
@@ -572,7 +637,10 @@ void Ui::alert(Canvas& c) {
     c.fill(0, 0, kScreenW, kScreenH, kRed);
     icon(c, iconAi26, 14, 14, kInk);
     text(c, fontBold20, 50, 34, "Needs you", kInk);
-    drawTextFitted(c, fontCond52, 13, 90, a.name, 294, kInk);
+    if (textWidth(fontCond52, a.name) <= 294)
+        text(c, fontCond52, 13, 90, a.name, kInk);
+    else  // smaller sooner than cut
+        drawTextFitted(c, fontCond32, 13, 83, a.name, 294, kInk);
     text(c, fontSemi19, 14, 122, "Waiting for you on the PC", kInk);
     bool go = m.pressed.kind == Hit::AlertGo, later = m.pressed.kind == Hit::AlertLater;
     uint16_t face = go ? grey(0x3a) : kInk;
@@ -632,28 +700,6 @@ void Ui::panel(Canvas& c) {
     }
 }
 
-// Opens as a circle from where it belongs.
-void Ui::reveal(Canvas& c, float cx, float cy, float shown, void (Ui::*paint)(Canvas&)) {
-    const Rect area = c.clip;
-    const float r = shown * 400;
-    float fx = fabsf(area.x - cx), fy = fabsf(area.y - cy);
-    float gx = fabsf(area.x + area.w - cx), gy = fabsf(area.y + area.h - cy);
-    float farX = fx > gx ? fx : gx, farY = fy > gy ? fy : gy;
-    if (farX * farX + farY * farY <= r * r) {
-        (this->*paint)(c);
-        return;
-    }
-    constexpr int kBand = 4;
-    for (int bx = area.x; bx < area.x + area.w; bx += kBand) {
-        float dx = bx + kBand / 2.0f - cx;
-        if (dx * dx >= r * r) continue;
-        int half = int(sqrtf(r * r - dx * dx));
-        Rect old = c.narrow(bx, int(cy) - half, kBand, 2 * half + 1);
-        if (c.clip.w && c.clip.h) (this->*paint)(c);
-        c.clip = old;
-    }
-}
-
 void Ui::calibration(Canvas& s) {
     const Model& m = app_.model();
     char line[40];
@@ -679,11 +725,10 @@ void Ui::paintOverlay(Canvas& c) {
         calibration(c);
         return;
     }
-    const float middle = kBodyH + kBarH / 2.0f;
-    if (m.panelShown > 0) reveal(c, (geo::kGameX + kScreenW) / 2.0f, middle, m.panelShown, &Ui::panel);
-    if (m.noteShown > 0) note(c);
-    if (m.alertShown > 0)
-        reveal(c, geo::tabX(int(Page::Ai)) + geo::kTabW / 2.0f, middle, m.alertShown, &Ui::alert);
+    const Rect all{0, 0, kScreenW, kScreenH}, top{0, 0, kScreenW, 52};
+    if (m.panelShown > 0) wipe(c, all, m.panelShown, false, [&] { panel(c); });
+    if (m.noteShown > 0) arrive(c, top, m.noteShown, m.note.name[0], true, [&] { note(c); });
+    if (m.alertShown > 0) arrive(c, all, m.alertShown, m.alerting, false, [&] { alert(c); });
 }
 
 }  // namespace deck

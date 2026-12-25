@@ -37,6 +37,9 @@ struct Canvas {
     void arc(float cx, float cy, float radius, float thickness, float start, float sweep,
              uint16_t c);
     void mask(int x, int y, int w, int h, const uint8_t* bits, uint16_t c);  // 4-bit alpha
+    // Turns a box of what is drawn into squares, each the average of what it covers.
+    // They are counted from the corner of the screen, so strips of 32 pixels fit together.
+    void pixelate(const Rect& r, int size);
 };
 
 // Text. x is where the pen starts, base the baseline; all return in pixels.

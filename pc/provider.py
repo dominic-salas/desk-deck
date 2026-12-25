@@ -9,7 +9,7 @@ from typing import Protocol
 class Session:
     id: str  # at most 8 characters
     name: str
-    state: str  # "need", "wait", "fail", "work", "done" or "idle"
+    state: str  # "need", "wait", "fail", "maybe", "work", "done", "odd" or "idle"
     row: str = ""  # on an alert, the id of its AI's row; id is then the alert's own
     since: float = 0.0  # epoch seconds when the current state began, 0 if unknown
     icon: str = ""  # an icon key of the board
@@ -75,6 +75,12 @@ class InfoProvider(Protocol):
         the event then tells one reason from the next, so that a cleared one stays cleared."""
         ...
 
+    def opens(self, label: str) -> bool:
+        """Whether open_row() shows something on the PC for the row with that label."""
+        ...
+
+    def open_row(self, label: str) -> None: ...
+
 
 class StubInfo:
     def __init__(self) -> None:
@@ -89,6 +95,12 @@ class StubInfo:
 
     def rows(self) -> Sequence[tuple[str, str, int, str, str]]:
         return []
+
+    def opens(self, label: str) -> bool:
+        return False
+
+    def open_row(self, label: str) -> None:
+        return None
 
 
 @dataclass(frozen=True)

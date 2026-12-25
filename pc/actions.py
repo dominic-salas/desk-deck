@@ -63,7 +63,7 @@ def _send_input(keys: Keys) -> int:
     return int(user32.SendInput(len(inputs), inputs, ctypes.sizeof(Input)))
 
 
-def _shell_execute(program: str) -> bool:
+def shell_execute(program: str) -> bool:
     shell32 = ctypes.WinDLL("shell32", use_last_error=True)
     shell32.ShellExecuteW.restype = ctypes.c_void_p
     result = shell32.ShellExecuteW(None, "open", program, None, None, 1)
@@ -88,7 +88,7 @@ class Actions:
         self,
         hotkey: Sequence[int] = (),
         send_input: Callable[[Keys], int] = _send_input,
-        shell_execute: Callable[[str], bool] = _shell_execute,
+        shell_execute: Callable[[str], bool] = shell_execute,
         screens_off: Callable[[], bool] = _screens_off,
         control: Callable[[str], bool | None] = media.control,
         gaming: Callable[[], bool] = lambda: False,

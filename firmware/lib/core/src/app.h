@@ -54,17 +54,19 @@ constexpr int kHomeKeysY = 101;
 constexpr Rect homeRect(int i) {
     return {int16_t(6 + i % 4 * 78), int16_t(i < 4 ? 106 : 152), 74, 42};
 }
-constexpr Rect kVolume{8, 8, 60, 184};
-// The keys of the Buttons page: two wide ones, the music row, then the tools.
+// Nothing to press is smaller than 40 pixels: fingers land up to 19 from a key's middle.
+// Up and down, since a finger that goes sideways turns the page.
+constexpr Rect kVolume{8, 48, 44, 146};
+// The keys of the Buttons page: the two mutes, the song, its keys, then the tools.
 constexpr Rect keyRect(int i) {
-    return i == 0  ? Rect{76, 8, 111, 47}
-           : i == 1 ? Rect{193, 8, 120, 47}
-                    : Rect{int16_t(76 + (i - 2) % 3 * 81), int16_t(i < 5 ? 61 : 124), 75, int16_t(i < 5 ? 57 : 68)};
+    return i < 2 ? Rect{int16_t(8 + i * 156), 4, 148, 40}
+                 : Rect{int16_t(58 + (i - 2) % 3 * 86), int16_t(i < 5 ? 82 : 126), 82, int16_t(i < 5 ? 40 : 68)};
 }
+constexpr Rect kSong{58, 46, 254, 34};
 constexpr int kTileY = 124, kTileH = 76;
-constexpr int kClearAllH = 35;
-constexpr int kInfoH = 35;
-constexpr int kTopRowH = 88, kRowH = 41, kQuietH = 36, kLostH = 46;
+constexpr int kClearAllH = 40;
+constexpr int kInfoH = 40;
+constexpr int kTopRowH = 88, kRowH = 41, kQuietH = 40, kLostH = 46;
 constexpr Rect kAlertGo{12, 182, 190, 46}, kAlertLater{212, 182, 96, 46};
 // The gaming panel.
 constexpr Rect kPanelLeft{12, 186, 144, 46}, kPanelRight{164, 186, 144, 46};
@@ -137,9 +139,11 @@ struct Model {
     bool undo;
     char verdict[kReasonLen + 1];
     bool playing = false;  // the PC plays something that Play would pause
+    char song[kSongLen + 1], artist[kSongLen + 1];
     int infoCount;
     InfoRow info[kInfoRows];
     Note note;
+    char noteInitial;  // what a note that is leaving has lost of its name
     Alert alert;  // the front one, or the one just closed
     bool alerting;
     uint8_t history[4][kHistory];  // oldest first
@@ -212,6 +216,8 @@ private:
     void unscroll();
     void openPanel(uint32_t now);
     void judge(const char* verdict);
+    void dropNote();
+    void opening(const char* name, InfoIcon icon, bool opens, uint32_t now);
     void down(const TouchInfo& t, uint32_t now);
     void drag(const TouchInfo& t, uint32_t now);
     void up(const TouchInfo& t, uint32_t now);

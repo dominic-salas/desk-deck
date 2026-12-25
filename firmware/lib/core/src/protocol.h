@@ -42,6 +42,7 @@ struct Message {
     Game game;
     GameWhy why;  // Game; Fit uses why.reason for the answer
     bool playing;  // Media
+    char song[kSongLen + 1], artist[kSongLen + 1];  // Media
     Button key;  // Did
 };
 
@@ -54,6 +55,7 @@ size_t encodeButton(char* out, size_t cap, Button key);
 size_t encodeId(char* out, size_t cap, const char* type, const char* id);
 size_t encodeBare(char* out, size_t cap, const char* type);  // up
 size_t encodeClear(char* out, size_t cap, const char* page, const char* key);
+size_t encodePage(char* out, size_t cap, const char* label);  // open what is behind a row of More
 size_t encodeFit(char* out, size_t cap, const char* verdict);  // fine, lag, undo, reset
 size_t encodeVolume(char* out, size_t cap, int volume, bool end);
 

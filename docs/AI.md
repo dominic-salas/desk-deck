@@ -1,6 +1,6 @@
 # Connecting an AI
 
-The board shows one flag for each AI: working, output ready, waiting, needs you or stopped. It never shows what an AI says, and there is no field to send it, because the display is always on and anyone can walk up to a desk.
+The board shows one flag for each AI: working, output ready, may need you, waiting, needs you or stopped. It never shows what an AI says, and there is no field to send it, because the display is always on and anyone can walk up to a desk.
 
 First give the AI a block in `config.toml`, with an `id` and the `name` you want to see. Then pick the way that fits.
 
@@ -54,6 +54,7 @@ Give the AI a block in `config.toml` with only an `id` and a `name`, here `id = 
 | `working` | A moving white bar | A job starts |
 | `ready` | A green bar and "Ready" in its row. No banner, no sound | The output is complete |
 | `needs_you` | A red screen, a sound and a red flash, until you open, clear or put it off. Then a quiet "Waiting" row | It waits for an answer or a permission |
+| `may_need_you` | A low white bar and "May need you" in its row. No alert, no sound | It has ended, and may be asking something |
 | `waiting` | A white bar and "Your turn" in its row. No alert, no sound | It is your turn, but nothing is stuck |
 | `stopped` | An amber bar and a banner | It failed |
 | `idle` | A row under "Quiet" | Nothing is going on, or you cancelled it |
@@ -68,9 +69,10 @@ Python: copy [`examples/report.py`](../examples/report.py) next to your program 
 
 Good to know:
 
-- Saying the same state twice changes nothing, so send `working` before each new `ready`.
+- Saying the same state twice changes nothing on the board, so send `working` before each new `ready`.
+- An AI at work that says nothing for two hours shows as "Not sure", because it may have ended without saying so. During a longer job, send `working` again now and then, or change `unsure_after_minutes` in `config.toml`; 0 switches this off. A watched server never shows it.
 - Send `needs_you` only for a real question, such as a permission prompt. Nothing here guesses it from text, and the server watcher never raises it.
-- A tap on a row or an alert opens the AI's `url`, if you gave it one. It also puts a ready or stopped flag down. An AI that needs you keeps its "Waiting" row until it reports something else, and asks again only when it sends another state and then `needs_you`.
+- A tap on a row or an alert opens the AI's `url`, if you gave it one. It also puts down a flag that is ready, stopped, "May need you" or "Not sure". An AI that needs you keeps its "Waiting" row until it reports something else, and asks again only when it sends another state and then `needs_you`.
 - If the port is taken by another program, the AI page says so.
 - `GET /ai` lists the states. It is a quick way to see that the program is running.
 

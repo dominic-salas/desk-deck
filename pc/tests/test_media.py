@@ -46,17 +46,33 @@ def test_a_player_that_hangs_is_a_failure_and_no_key_follows(monkeypatch: Any) -
     hang.set()
 
 
-def test_the_watch_tells_only_changes_and_an_unreadable_player_is_not_playing() -> None:
-    answers: list[Any] = [False, True, True, OSError("gone"), OSError("gone"), True]
-    told: list[bool] = []
+def test_the_watch_tells_only_changes_and_an_unreadable_player_is_nothing() -> None:
+    song = media.Song(True, "Song", "Someone")
+    answers: list[Any] = [media.Song(), song, song, OSError("gone"), OSError("gone"), song]
+    told: list[media.Song] = []
 
-    def look() -> bool:
+    def look() -> media.Song:
         answer = answers.pop(0)
         if isinstance(answer, Exception):
             raise answer
-        return bool(answer)
+        return answer
 
     watch = media.PlayingWatch(told.append, look)
     for _ in range(6):
         watch.look()
-    assert told == [True, False, True]
+    assert told == [song, media.Song(), song]
+
+
+def test_a_song_without_details_still_plays() -> None:
+    class Info:
+        playback_status = 4
+
+    class Quiet:
+        def get_playback_info(self) -> Info:
+            return Info()
+
+        def try_get_media_properties_async(self) -> Answer:
+            return Answer(OSError("between songs"))
+
+    assert media.now_on(Quiet) == media.Song(True)
+    assert media.now_on(lambda: None) == media.Song()

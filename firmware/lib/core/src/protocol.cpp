@@ -117,6 +117,8 @@ State stateOf(const char* s) {
     if (!strcmp(s, "work")) return State::Work;
     if (!strcmp(s, "done")) return State::Done;
     if (!strcmp(s, "wait")) return State::Wait;
+    if (!strcmp(s, "maybe")) return State::Maybe;
+    if (!strcmp(s, "odd")) return State::Odd;
     return State::Idle;
 }
 
@@ -150,6 +152,8 @@ bool parseLine(const char* line, size_t length, Message& out) {
     } else if (!strcmp(t, "media")) {
         out.type = MsgType::Media;
         out.playing = doc["on"] == true;
+        copyText(out.song, doc["title"].as<const char*>());
+        copyText(out.artist, doc["artist"].as<const char*>());
     } else if (!strcmp(t, "ai")) {
         out.type = MsgType::Ai;
         JsonArrayConst list = doc["s"].as<JsonArrayConst>();
@@ -229,6 +233,7 @@ bool parseLine(const char* line, size_t length, Message& out) {
             copyText(r.value, row[1].as<const char*>());
             r.level = (row[2] | 0) == 1;
             r.icon = iconOf(row[3].as<const char*>());
+            r.opens = row[4] | false;
             if (r.label[0]) ++out.infoCount;
         }
     } else {
@@ -266,8 +271,8 @@ size_t encodeBare(char* out, size_t cap, const char* type) {
     return finish(doc, out, cap);
 }
 
-size_t encodeClear(char* out, size_t cap, const char* page, const char* key) {
-    char text[2 * kLabelLen + 1];
+// A label as the PC wrote it.
+static void utf8(char (&text)[2 * kLabelLen + 1], const char* key) {
     size_t n = 0;
     for (; *key && n + 2 < sizeof text; ++key) {
         if (*key == kDegree)
@@ -276,6 +281,20 @@ size_t encodeClear(char* out, size_t cap, const char* page, const char* key) {
             text[n++] = *key;
     }
     text[n] = '\0';
+}
+
+size_t encodePage(char* out, size_t cap, const char* label) {
+    char text[2 * kLabelLen + 1];
+    utf8(text, label);
+    JsonDocument doc;
+    doc["t"] = "page";
+    doc["k"] = text;
+    return finish(doc, out, cap);
+}
+
+size_t encodeClear(char* out, size_t cap, const char* page, const char* key) {
+    char text[2 * kLabelLen + 1];
+    utf8(text, key);
     JsonDocument doc;
     doc["t"] = "clear";
     doc["p"] = page;
