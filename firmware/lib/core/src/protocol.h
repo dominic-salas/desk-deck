@@ -21,7 +21,7 @@ private:
 };
 
 enum class MsgType : uint8_t {
-    Hi, Stats, Audio, Ai, Alert, Clear, Note, Flip, Info, Time, Game, Did, Trace, Fit
+    Hi, Stats, Audio, Media, Ai, Alert, Clear, Note, Flip, Info, Time, Game, Did, Trace, Fit
 };
 
 struct Message {
@@ -41,6 +41,7 @@ struct Message {
     int16_t offset;  // Time: local minutes from UTC
     Game game;
     GameWhy why;  // Game; Fit uses why.reason for the answer
+    bool playing;  // Media
     Button key;  // Did
 };
 

@@ -3,15 +3,16 @@ Everything for setting up and running the desk deck. In this folder:
 
   .\deck setup          install what is needed and build the board's program
   .\deck flash [COM5]   put that program on the board
-  .\deck start          run the PC program now and at every sign-in
+  .\deck start          run the PC program now; it starts again if it crashes
   .\deck stop           stop it until the next  .\deck start
+  .\deck autostart on   also run it at every sign-in;  off  ends that
   .\deck restart        stop and start it, such as after changing config.toml
   .\deck check          say what config.toml means, or what is wrong in it
   .\deck log            show the last lines of the PC program's log
   .\deck test           run the tests of both programs and draw every screen
-  .\deck remove         no longer run the PC program at sign-in
+  .\deck remove         stop it and take its task out of Windows
 #>
-param([string]$Command = 'help', [string]$Port = '', [string]$Board = 'E32R28T')
+param([string]$Command = 'help', [string]$Option = '', [string]$Board = 'E32R28T')
 
 $ErrorActionPreference = 'Stop'
 $pc = Join-Path $PSScriptRoot 'pc'
@@ -32,23 +33,48 @@ function Assert-Setup {
     }
 }
 
+function Get-Companion { Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue }
+
+# True until the program itself has gone, which is a little later than its task.
 function Test-Running {
-    $found = Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
-    return [bool]($found -and $found.State -eq 'Running')
+    $mutex = $null
+    $found = [Threading.Mutex]::TryOpenExisting('Local\DeskDeckCompanion', [ref]$mutex)
+    if ($mutex) { $mutex.Dispose() }
+    $companion = Get-Companion
+    return $found -or [bool]($companion -and $companion.State -eq 'Running')
 }
 
 function Stop-Companion {
-    if (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue) {
-        # Off as well, or its 5-minute check would bring it back.
-        Disable-ScheduledTask -TaskName $task | Out-Null
-        Stop-ScheduledTask -TaskName $task
-        # The port is free only once the program has gone.
-        for ($i = 0; $i -lt 20 -and (Test-Running); $i++) { Start-Sleep -Milliseconds 250 }
-    }
+    if (-not (Get-Companion)) { return }
+    Disable-ScheduledTask -TaskName $task | Out-Null
+    Stop-ScheduledTask -TaskName $task
+    for ($i = 0; $i -lt 60 -and (Test-Running); $i++) { Start-Sleep -Milliseconds 250 }
+    if (Test-Running) { throw 'The PC program does not stop. End pythonw in Task Manager.' }
 }
 
-function Resume-Companion {
-    Enable-ScheduledTask -TaskName $task | Out-Null
+function Test-AtSignIn {
+    $companion = Get-Companion
+    return [bool]($companion -and @($companion.Triggers | Where-Object { $_ }).Count)
+}
+
+# A task of this user, without administrator rights. keep.py brings the program back if it dies.
+function Register-Companion([bool]$AtSignIn) {
+    $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $parts = @{
+        # pythonw has no window or console.
+        Action    = New-ScheduledTaskAction -WorkingDirectory $pc -Argument ('"{0}"' -f (Join-Path $pc 'keep.py')) `
+            -Execute (Join-Path $pc '.venv\Scripts\pythonw.exe')
+        Principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+        # Priority 7 is below normal.
+        Settings  = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -Priority 7 `
+            -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+    }
+    if ($AtSignIn) { $parts.Trigger = New-ScheduledTaskTrigger -AtLogOn -User $user }
+    Register-ScheduledTask -TaskName $task @parts -Force | Out-Null
+}
+
+function Start-Companion([bool]$AtSignIn = (Test-AtSignIn)) {
+    Register-Companion $AtSignIn
     Start-ScheduledTask -TaskName $task
 }
 
@@ -76,28 +102,42 @@ switch ($Command) {
         $was = Test-Running
         Stop-Companion
         $arguments = @('tools/pio.py', 'run', '-e', $Board, '-t', 'upload')
-        if ($Port) { $arguments += @('--upload-port', $Port) }
+        if ($Option) { $arguments += @('--upload-port', $Option) }
         try {
             Invoke-Step $firmware $firmwarePython @('tools/gen_assets.py')
             Invoke-Step $firmware $firmwarePython $arguments
         } finally {
-            if ($was) { Resume-Companion }
+            if ($was) { Start-Companion }
         }
         if (-not $was) { 'Done. Now run  .\deck start' }
     }
     'start' {
         Assert-Setup
-        & (Join-Path $pc 'install_autostart.ps1')
+        if (Test-Running) { 'It is already running.'; break }
+        Start-Companion
+        'Started. To have it start when you sign in:  .\deck autostart on'
     }
     'stop' { Stop-Companion }
     'restart' {
-        if (-not (Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue)) {
+        Assert-Setup
+        if (-not (Get-Companion)) {
             throw 'It is not set up to run yet. Use  .\deck start'
         }
         Stop-Companion
-        Resume-Companion
+        Start-Companion
     }
-    'remove' { & (Join-Path $pc 'install_autostart.ps1') -Uninstall }
+    'autostart' {
+        Assert-Setup
+        if ($Option -notin 'on', 'off') { throw 'Use  .\deck autostart on  or  .\deck autostart off' }
+        $was = Test-Running
+        Stop-Companion
+        if ($was) { Start-Companion ($Option -eq 'on') } else { Register-Companion ($Option -eq 'on') }
+        "Starting at sign-in is $Option."
+    }
+    'remove' {
+        Stop-Companion
+        if (Get-Companion) { Unregister-ScheduledTask -TaskName $task -Confirm:$false }
+    }
     'check' {
         Assert-Setup
         Invoke-Step $pc $pcPython @('app.py', '--check')
@@ -114,5 +154,5 @@ switch ($Command) {
         Invoke-Step $firmware $firmwarePython @('tools/host.py', 'all')
         'The screens are in firmware\screenshots.'
     }
-    default { Get-Help $PSCommandPath | Out-Null; (Get-Content $PSCommandPath -TotalCount 13)[1..11] }
+    default { Get-Help $PSCommandPath | Out-Null; (Get-Content $PSCommandPath -TotalCount 14)[1..12] }
 }

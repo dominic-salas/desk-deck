@@ -26,6 +26,7 @@ _HELLO_WITHIN = 10.0
 _ACK_WITHIN = 1.0
 _ALERT_SENDS = 4  # the first and three retries
 _MAX_BACKOFF = 30.0
+_LOOK_EVERY = 2.0  # for a board to be plugged in
 _NOTE_EVERY = 6.0
 _HOT_NOTE_EVERY = 12.0
 _NOTES_HELD = 5
@@ -199,7 +200,8 @@ class Link:
     def _open(self) -> None:
         candidates = sorted(p.device for p in self._ports() if p.vid in USB_IDS)
         if not candidates:
-            self._back_off()
+            self._retry_at = self._clock() + _LOOK_EVERY
+            self._failures = 0  # one that comes back is tried at once
             return
         device = candidates[self._failures % len(candidates)]
         port = self._make_serial()

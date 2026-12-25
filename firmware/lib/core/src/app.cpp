@@ -66,6 +66,7 @@ void App::restart() {
     m_.why = {};
     for (int16_t& u : m_.why.use) u = -1;
     m_.panel = m_.judged = m_.undo = false;
+    m_.playing = false;
     refind();
     changed();
 }
@@ -81,6 +82,7 @@ void App::onLine(const char* line, size_t length, uint32_t now) {
     switch (m.type) {
         case MsgType::Hi: {
             // Drop what the PC resends after hello, every alert included.
+            m_.playing = false;
             m_.audio = {-1, -1, -1};
             m_.total = -1;
             m_.rowCount = 0;
@@ -168,6 +170,9 @@ void App::onLine(const char* line, size_t length, uint32_t now) {
             m_.judged = true;
             m_.undo = m.on;
             memcpy(m_.verdict, m.why.reason, sizeof m_.verdict);
+            break;
+        case MsgType::Media:
+            m_.playing = m.playing;
             break;
         case MsgType::Did:
             if (m_.flashing && m_.flashKey == m.key && m_.answer == Answer::Waiting) {

@@ -204,6 +204,15 @@ def test_backoff_survives_a_very_long_unplug() -> None:
     assert board.link.connected
 
 
+def test_a_board_plugged_back_in_is_found_within_seconds() -> None:
+    board = Board([])
+    for _ in range(600):
+        board.wait(1)
+    board.ports.append(PortInfo("COM7", 0x1A86))
+    board.wait(2.1)
+    assert board.link.connected
+
+
 def test_dismissed_alert_is_neither_retried_nor_sent_later() -> None:
     board = Board()
     board.connect()

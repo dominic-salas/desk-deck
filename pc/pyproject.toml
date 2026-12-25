@@ -1,6 +1,6 @@
 [project]
 name = "desk-deck-pc"
-version = "0.2.0"
+version = "0.3.0"
 description = "PC companion for the ESP32 desk dashboard"
 requires-python = ">=3.13"
 dependencies = [
@@ -9,6 +9,10 @@ dependencies = [
     "psutil>=7.2.2",
     "pycaw>=20260927",
     "pyserial>=3.5",
+    "winrt-runtime>=4.2.1",
+    "winrt-windows-foundation>=4!10.0.28000.3231",
+    "winrt-windows-foundation-collections>=4!10.0.28000.3231",
+    "winrt-windows-media-control>=4!10.0.28000.3231",
 ]
 
 [tool.uv]

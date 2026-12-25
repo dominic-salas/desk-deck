@@ -8,7 +8,7 @@ A 2.8" ESP32 touch display on a desk, driven over USB by a small program on a Wi
 2. The AI input and the server watcher listen on 127.0.0.1 only. The input refuses web pages; the watcher lets through only what the server behind it allows. Keep all of that.
 3. No secrets in the code. Personal settings go in `config.toml`, which git ignores; a new setting also goes in `config.example.toml` and `pc/config.py`.
 4. **Interrupt only when something is certain and needs the person.** An alert comes from an AI that reported `needs_you`, never from a guess about its text. Ready output shows in its row and nowhere else. A stop or a full disk gets a short banner. Every flag can be cleared with a tap, and only something new brings it back; an AI that still waits keeps a quiet "Waiting" row.
-5. **Stay harmless to anti-cheat.** No drivers, no hooks, no overlay, and no handle opened on a game: `game_ready.py` lists programs in one call and looks closer only at Python. Send keys only on a tap.
+5. **Stay harmless to anti-cheat.** No drivers, no hooks, no overlay, and no handle opened on a game: `game_ready.py` lists programs in one call and looks closer only at Python, and `foreground.py` never asks about a game. Send keys only on a tap.
 6. The two programs meet only in the protocol. Change `PROTOCOL.md`, `pc/` and `firmware/` together, then flash the board and restart the PC program.
 
 ## How the parts fit
@@ -27,6 +27,9 @@ Windows: sound, load, disks, buttons ---------+
 | `ai_proxy.py` | Watches an LLM server from in front of it |
 | `pc_info.py` | The rows of the More page |
 | `stats.py`, `audio.py`, `actions.py` | Load and temperature, mute and volume, the buttons |
+| `media.py` | Play, back and skip through Windows' media controls, and whether something plays |
+| `foreground.py` | Whether the window in front would get keys |
+| `keep.py` | What the Windows task runs: starts `app.py`, and again if it dies |
 | `flags.py` | Which flags you have cleared, also after a restart |
 | `game_ready.py` | The block right of the tabs: adds up what everything but the game uses, holds it against `[game]` in `config.toml`, and learns from verdicts |
 | `ollama.py` | Counts the models that a local Ollama has loaded |
@@ -75,14 +78,15 @@ Single parts: in `pc`, `.venv\Scripts\python -m pytest tests\test_app.py`, `.ven
 
 ## Where it stands
 
-Version 0.2.0, December 2026. Everything in the README is built.
+Version 0.3.0, December 2026. Everything in the README is built.
 
 **Tested**
 
-- The board's code runs on the PC: 123 tests with simulated touches and messages, and a picture of every screen, each one looked at.
+- The board's code runs on the PC: 124 tests with simulated touches and messages, and a picture of every screen, each one looked at.
 - The PC program: tests for every part, and one that runs the whole program against a pretend board with a real AI input and a pretend LLM server.
 - Both board programs, `E32R28T` and `CYD`, build.
 - Graphics memory and temperature were read from a real NVIDIA card.
+- Starting, stopping, sign-in on and off, and the restart after a crash ran on Windows 11 with a small program in place of `app.py`.
 - The gaming rule ran on a real Windows 11 PC with an NVIDIA card, and turned yellow while a build used the processor.
 
 **Not tested**
@@ -91,8 +95,10 @@ Version 0.2.0, December 2026. Everything in the README is built.
 - The `CYD` build has never been on a board either.
 - `outbox.h`, which sends the board's messages slowly enough that the USB chip loses none, has only been built here.
 - Ollama, LM Studio, llama.cpp and Claude Code have not been connected for real; the tests imitate their traffic.
-- `.\deck flash`, `start` and `remove` have not been run from a fresh download, and nothing has been tried on Windows 10.
+- `.\deck flash` and the whole setup have not been run from a fresh download, and nothing has been tried on Windows 10.
 - The limits in `[game]` are estimates. Nobody has played a game against them yet; the verdicts are there to correct them.
+- The media buttons: whether something plays was read from Windows for real, but no real player was paused or skipped.
+- A second microphone for calls, and an administrator's window in front.
 - Games with Vanguard, Ricochet or other strict anti-cheat. The code gives them no reason to complain, but nobody has tried.
 - PCs without an NVIDIA card: the readings should show `--` and the block should stay grey.
 
@@ -115,4 +121,4 @@ Ideas after that: graphics readings for AMD and Intel cards, and a page of your 
 - Hold BOOT for 2 s to calibrate touch. A tap on BOOT there changes the colour mode, for panels with swapped or inverted colours. The board remembers both.
 - The amplifier is on while GPIO 4 is low, and the LED is lit by a low pin.
 - The USB chip is a CH340 (1A86). Two programs cannot share the port, so stop the PC program before using a serial monitor.
-- The PC program has no window. It runs as the scheduled task "Desk deck companion", and Windows starts it again within 5 minutes if it stops.
+- The PC program has no window. It runs as the scheduled task "Desk deck companion", and `pc/keep.py` starts it again if it dies, which `data\restarts.log` records. `data\crash.log` says where it was.

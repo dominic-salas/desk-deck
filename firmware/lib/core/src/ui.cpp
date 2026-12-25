@@ -281,6 +281,7 @@ void Ui::home(Canvas& c) {
         uint16_t ink = muted ? kInk : kBright;
         c.roundRect(r, 3, fill, muted ? fill : kLine);
         const Icon* glyph = !muted ? glyphs[i] : key == Button::Mic ? &iconMicOff32 : &iconDeafOff32;
+        if (key == Button::Play && m.playing) glyph = &iconPause32;
         if (m.flashing && m.flashKey == key && m.answer == Answer::Failed) glyph = &iconCross32;
         // the mute keys show the new state itself
         bool plain = key != Button::Mic && key != Button::All;
@@ -402,13 +403,15 @@ void Ui::buttons(Canvas& c) {
         bool flash = m.flashing && m.flashKey == kKeys[i] && m.answer != Answer::Waiting;
         bool sent = flash && m.answer == Answer::Sent;
         int o = pressed ? 1 : 0;
-        const char* label = sent ? "Sent" : flash ? "Failed" : muted ? (i ? "All muted" : "Mic muted") : names[i];
+        const bool pause = kKeys[i] == Button::Play && m.playing;
+        const char* label = sent ? "Sent" : flash ? "Failed" : muted ? (i ? "All muted" : "Mic muted")
+                          : pause ? "Pause" : names[i];
         if (wide) {
             icon(c, muted ? (i ? iconDeafOff26 : iconMicOff26) : *glyphs[i], r.x + 5, r.y + 10 + o, ink);
             text(c, fontBold15, r.x + 33, r.y + 29 + o, label, ink);
             continue;
         }
-        icon(c, sent ? iconDone32 : *glyphs[i], r.x + r.w / 2 - 16, r.y + 4 + o, ink);
+        icon(c, sent ? iconDone32 : pause ? iconPause32 : *glyphs[i], r.x + r.w / 2 - 16, r.y + 4 + o, ink);
         char first[24], second[24];
         int lines = wrapText(fontBold15, label, r.w - 4, first, second, sizeof first);
         int cx = r.x + r.w / 2, base = r.y + 49 + o;

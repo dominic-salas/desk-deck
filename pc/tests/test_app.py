@@ -1,6 +1,8 @@
 import json
 import logging
 import queue
+import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -1273,3 +1275,27 @@ def test_a_verdict_goes_to_the_rule_and_its_answer_back(rig: Rig) -> None:
     rig.app.step()
     assert asked == ["lag"]
     assert rig.board.received("fit") == [{"t": "fit", "line": "Stricter now.", "undo": True}]
+
+
+def test_the_board_knows_whether_something_plays(rig: Rig) -> None:
+    rig.connect()
+    assert rig.board.received("media") == []
+    rig.events.put(app.Playing(True))
+    assert rig.step() == [{"t": "media", "on": True}]
+    rig.tell({"t": "hello", "v": 1})
+    assert rig.board.received("media") == [{"t": "media", "on": True}]
+    rig.events.put(app.Playing(False))
+    assert rig.step() == [{"t": "media", "on": False}]
+
+
+def test_the_app_ends_with_the_program_that_keeps_it() -> None:
+    keeper = subprocess.Popen(
+        [sys.executable, "-c", "input()"],
+        stdin=subprocess.PIPE,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+    )
+    stop = threading.Event()
+    threading.Thread(target=app.leave_with, args=(keeper.pid, stop, 600), daemon=True).start()
+    assert not stop.wait(0.2)
+    keeper.communicate(b"\n")
+    assert stop.wait(5)

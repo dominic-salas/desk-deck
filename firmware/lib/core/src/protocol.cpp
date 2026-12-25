@@ -147,6 +147,9 @@ bool parseLine(const char* line, size_t length, Message& out) {
     } else if (!strcmp(t, "audio")) {
         out.type = MsgType::Audio;
         out.audio = {flag(doc["mic"]), flag(doc["all"]), int8_t(within(doc["vol"], 100))};
+    } else if (!strcmp(t, "media")) {
+        out.type = MsgType::Media;
+        out.playing = doc["on"] == true;
     } else if (!strcmp(t, "ai")) {
         out.type = MsgType::Ai;
         JsonArrayConst list = doc["s"].as<JsonArrayConst>();

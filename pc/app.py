@@ -1,18 +1,25 @@
 """Wires the board to this PC. Run with pythonw for no window."""
 
+import contextlib
 import ctypes
+import faulthandler
 import json
 import logging
+import os
 import queue
 import sys
 import threading
 import time
+import traceback
 from collections.abc import Callable
 from ctypes import wintypes
 from dataclasses import asdict, dataclass, field
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from types import TracebackType
 from typing import Any, Protocol
+
+import psutil
 
 from actions import Actions
 from ai_proxy import Proxies
@@ -22,6 +29,7 @@ from config import Config, ConfigError, load
 from flags import Flags
 from game_ready import GameReady
 from link import Link, Message, encode, text
+from media import PlayingWatch
 from paths import CONFIG, DATA
 from pc_info import PcInfo
 from provider import (
@@ -100,8 +108,15 @@ class Note:
     warn: bool = False
 
 
+@dataclass(frozen=True)
+class Playing:
+    """Whether Play would now pause something."""
+
+    on: bool
+
+
 # A name for something that changed, a provider's news, or what it gave when read.
-Event = str | Needed | Cleared | Listed | InfoList | Game | Judged | Note
+Event = str | Needed | Cleared | Listed | InfoList | Game | Judged | Playing | Note
 
 
 class Runner(Protocol):
@@ -181,6 +196,7 @@ class App:
         self._provider = provider
         self._info = info or StubInfo()
         self._game = game or StubGame()
+        self._playing = False
         self._wall = wall
         self._offset = offset or local_offset
         self._flags = flags or Flags(data_folder() / "cleared.json")
@@ -291,6 +307,9 @@ class App:
                 self._guard(self._send_game)
             elif isinstance(event, Judged):
                 self._link.send({"t": "fit", "line": text(event.line, 80), "undo": event.undo})
+            elif isinstance(event, Playing):
+                self._playing = event.on
+                self._guard(self._send_playing)
             elif isinstance(event, Note):
                 self._guard(self._note, event)
         if self._link.ready and self._clock() >= self._stats_at:
@@ -413,6 +432,8 @@ class App:
         self._guard(self._send_sessions)
         self._guard(self._send_info)
         self._guard(self._send_game)
+        if self._playing:  # the board starts from "no"
+            self._guard(self._send_playing)
         if self._flip is not None:
             self._link.send({"t": "flip", "on": self._flip})
         if self.trace:
@@ -468,6 +489,9 @@ class App:
             message["tuned"] = game.report.tuned
         if self._link.send(message):
             self._game_sent = game
+
+    def _send_playing(self) -> None:
+        self._link.send({"t": "media", "on": self._playing})
 
     def _update_audio(self) -> None:
         self._audio.sync()
@@ -702,6 +726,21 @@ def acquire_single_instance(name: str = "Local\\DeskDeckCompanion") -> int | Non
     return int(handle)
 
 
+def _log_death(what: str, kind: type[BaseException], where: TracebackType | None) -> None:
+    """The place and the type only: a message could carry names."""
+    last = traceback.extract_tb(where)[-1:]
+    log.error("%s died: %s %s", what, kind.__name__, [(f.filename, f.lineno) for f in last])
+
+
+def leave_with(keeper: int, stop: threading.Event, patience: float = 8.0) -> None:
+    """End when keep.py is stopped, or nothing would be left that can stop this program."""
+    with contextlib.suppress(psutil.NoSuchProcess):
+        psutil.Process(keeper).wait()
+    stop.set()
+    time.sleep(patience)
+    os._exit(0)  # something hangs
+
+
 def main(arguments: list[str]) -> None:
     if "--check" in arguments:
         sys.exit(check())
@@ -709,6 +748,11 @@ def main(arguments: list[str]) -> None:
     if mutex is None:
         return
     setup_logging(data_folder())
+    # Without a window nothing else would say why a thread or the program died.
+    threading.excepthook = lambda died: _log_death("a thread", died.exc_type, died.exc_traceback)
+    sys.excepthook = lambda kind, _, where: _log_death("the app", kind, where)
+    crash = (data_folder() / "crash.log").open("a", encoding="utf-8")  # open until the end
+    faulthandler.enable(crash)
     log.info("started")
     try:
         config = load(CONFIG)
@@ -722,25 +766,33 @@ def main(arguments: list[str]) -> None:
     link = Link()
     status = AiStatus(config.sources, config.port)
     proxies = Proxies(config.sources, status, config.settle)
+    game = GameReady(data_folder(), config.heavy, config.limits)
     app = App(
         link,
         backend,
         audio,
-        Actions(config.hotkey),
+        Actions(config.hotkey, gaming=game.game_in_front),
         StatsReader(),
         status,
         events,
         info=PcInfo(config.disks),
-        game=GameReady(data_folder(), config.heavy, config.limits),
+        game=game,
         trace=data_folder() / "touch.jsonl" if "--trace" in arguments else None,
         flip=config.flip,
     )
+    playing = PlayingWatch(lambda on: events.put(Playing(on)))
+    playing.start()
     proxies.start()
+    stop = threading.Event()
+    if "--keeper" in arguments:
+        keeper = int(arguments[arguments.index("--keeper") + 1])
+        threading.Thread(target=leave_with, args=(keeper, stop), daemon=True).start()
     try:
-        app.run(threading.Event())
+        app.run(stop)
     except KeyboardInterrupt:
         pass
     finally:
+        playing.stop()
         proxies.stop()
         link.close()
         backend.close()

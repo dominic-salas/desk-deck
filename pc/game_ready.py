@@ -395,6 +395,7 @@ class GameReady:
         card: CardReader | None = None,
         left: Callable[[], float] = memory_left,
         front: Callable[[], int] = in_front,
+        image: Callable[[int], str] = image_path,
         worked: Callable[[], float] = processor_time,
         threads: int | None = None,
     ) -> None:
@@ -408,6 +409,7 @@ class GameReady:
         self._card = card or _CardReader()
         self._left = left
         self._front = front
+        self._image = image
         self._worked = worked
         self._worked_at = 0.0
         self._threads = threads or os.cpu_count() or 8
@@ -706,6 +708,12 @@ class GameReady:
             if name == heavy or heavy in scripts:
                 return _tidy(heavy)
         return ""
+
+    def game_in_front(self) -> bool:
+        """Also when Windows does not say what it is, so that a game is never opened to find out."""
+        pid = self._front()
+        path = self._image(pid)
+        return not path or any(key[0] == pid for key in list(self._games)) or bool(_game_at(path))
 
     def _game(self, proc: Proc, use: float, front: int) -> str:
         """The game's name if this is one: by its file, or by drawing hard while in front."""

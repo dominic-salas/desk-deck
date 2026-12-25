@@ -41,7 +41,7 @@ struct Panel : Sink {
 
 struct Rig {
     Fake out;
-    App app{out, "0.2.0", "ili9341"};
+    App app{out, "0.3.0", "ili9341"};
     Ui ui{app};
     Panel panel;
     Compositor screen{panel, ui, kBarH};
@@ -177,6 +177,21 @@ TEST(mute_keys_change_only_on_audio) {
     CHECK(r.m().flashing && r.m().answer == Answer::Sent && r.m().audio.mic == 0);
     r.line("{\"t\":\"audio\",\"mic\":true,\"all\":false}");
     CHECK(r.m().audio.mic == 1);
+}
+
+TEST(play_shows_pause_only_while_the_pc_plays) {
+    Rig r;
+    CHECK(!r.m().playing);
+    r.line("{\"t\":\"media\",\"on\":true}");
+    CHECK(r.m().playing);
+    r.line("{\"t\":\"media\",\"on\":false}");
+    CHECK(!r.m().playing);
+    r.line("{\"t\":\"media\",\"on\":true}");
+    r.line("{\"t\":\"hi\",\"v\":1}");
+    CHECK(!r.m().playing);  // the PC says it again if so
+    r.line("{\"t\":\"media\",\"on\":true}");
+    r.wait(6000);
+    CHECK(!r.m().playing);  // unknown without the PC
 }
 
 TEST(a_button_says_sent_only_when_the_pc_does) {

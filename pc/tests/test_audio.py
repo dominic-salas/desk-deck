@@ -36,6 +36,7 @@ class Backend:
     def __init__(self, *endpoints: Endpoint) -> None:
         self.devices = list(endpoints)
         self.default = next((e.id for e in endpoints if e.flow == "capture"), None)
+        self.calls = self.default
         self.speaker = next((e.id for e in endpoints if e.flow == "render"), None)
 
     def endpoints(self) -> list[Endpoint]:
@@ -43,6 +44,9 @@ class Backend:
 
     def default_capture_id(self) -> str | None:
         return self.default
+
+    def call_capture_id(self) -> str | None:
+        return self.calls
 
     def default_render_id(self) -> str | None:
         return self.speaker
@@ -84,7 +88,7 @@ def test_toggle_mic_flips_only_the_default_capture(tmp_path: Path) -> None:
     control = AudioController(backend, tmp_path / "s.json")
     control.toggle_mic()
     assert d["mic"].muted and not d["spk"].muted
-    backend.default = "cam"
+    backend.default = backend.calls = "cam"
     control.toggle_mic()
     assert not d["cam"].muted and d["mic"].muted
     backend.default = None
@@ -247,3 +251,30 @@ def test_setting_the_volume_moves_only_the_speaker_and_never_a_mute(tmp_path: Pa
     assert mutes(d) == before
     d["spk"].fail = True
     control.set_volume(10)  # a device that has gone is not an error
+
+
+def test_a_second_microphone_for_calls_is_muted_too(tmp_path: Path) -> None:
+    backend, d = rig()
+    backend.calls = "cam"
+    d["cam"].muted = False
+    control = AudioController(backend, tmp_path / "s.json")
+    control.toggle_mic()
+    assert d["mic"].muted and d["cam"].muted
+    assert control.state().mic is True
+    d["cam"].muted = False  # one is live again: that is not muted
+    assert control.state().mic is False
+    control.toggle_mic()
+    assert d["mic"].muted and d["cam"].muted
+    control.toggle_mic()
+    assert not d["mic"].muted and not d["cam"].muted
+
+
+def test_a_call_microphone_that_cannot_be_read_does_not_block_the_other(tmp_path: Path) -> None:
+    backend, d = rig()
+    backend.calls = "cam"
+    d["cam"].fail = True
+    control = AudioController(backend, tmp_path / "s.json")
+    control.toggle_mic()
+    assert d["mic"].muted
+    control.toggle_mic()
+    assert not d["mic"].muted

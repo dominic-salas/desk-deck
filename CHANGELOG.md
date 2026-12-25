@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 (2026-12-25)
+
+Update both sides: `.\deck setup`, `.\deck flash`, then `.\deck restart`.
+
+- Play, back and skip go straight to the player, and the board says "Failed" when nothing took them. Play turns into Pause while something plays.
+- Task Manager and screen capture also work with an administrator's window in front. The shortcut button says "Failed" there, because Windows drops its keys.
+- Mute also mutes the microphone that Windows uses for calls, if that is another one.
+- The board is found within about 2 seconds of plugging it in.
+- The PC program starts again a few seconds after a crash, and writes down where it crashed.
+- Starting at sign-in is a choice of its own: `.\deck autostart on` or `off`. If you had 0.2.0 running it stays on until you turn it off.
+
 ## 0.2.0 (2026-12-24)
 
 Update both sides: `.\deck setup`, `.\deck flash`, then `.\deck restart`.

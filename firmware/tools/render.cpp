@@ -41,7 +41,7 @@ struct Silent : Output {
 
 struct Shot {
     Silent out;
-    App app{out, "0.2.0", "ili9341"};
+    App app{out, "0.3.0", "ili9341"};
     Ui ui{app};
     Frame frame;
     Compositor screen{frame, ui, kBarH};
@@ -148,6 +148,8 @@ int main(int argc, char** argv) {
         s.line("{\"t\":\"audio\",\"mic\":true,\"all\":true,\"vol\":40}");
         s.keep = "{\"t\":\"game\",\"s\":\"busy\"}", s.line(s.keep);
         s.run(1500), s.save("home_hot_muted");
+        s.line("{\"t\":\"media\",\"on\":true}");
+        s.go(Page::Home), s.save("home_playing");
         s.go(Page::Buttons), s.save("buttons_muted");
         s.go(Page::Pc), s.save("pc_hot");
     }

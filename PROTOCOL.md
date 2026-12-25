@@ -12,6 +12,7 @@ The PC side is `pc/link.py` and `pc/app.py`; the board side is `firmware/lib/cor
 | `{"t":"time","epoch":1798156800,"off":-300}` | After every `hello`, then every 60 s. UTC seconds, and local minutes from UTC |
 | `{"t":"stats","cpu":23,"temp":61,"ram":58,"gpu":41}` | Every second. Whole numbers, `null` if unknown |
 | `{"t":"audio","mic":false,"all":false,"vol":64}` | On every change. `true` is muted, `null` unknown. `vol` is 0 to 100 |
+| `{"t":"media","on":true}` | On every change, and after `hello` if true: something plays, so Play would pause it |
 | `{"t":"ai","n":2,"s":[["ai0","Local model","work",12,"model",false]]}` | On every change. `n` is the total, `s` up to 16 rows: id, name, state, whole minutes in that state or `null`, icon, whether a tap opens something on the PC, and `1` if you have already dealt with a `need`, so it is shown quietly. States: `need`, `wait`, `fail`, `work`, `done`, `idle`. `lost`, up to 60 characters, says why no AI can report, and is left out while they can |
 | `{"t":"alert","id":"q1","name":"Coding agent","opens":true}` | Once for each time an AI starts to need you. The id is the alert's own, not the row's |
 | `{"t":"clear","id":"q1"}` | When that is over, or you dealt with it |
@@ -19,7 +20,7 @@ The PC side is `pc/link.py` and `pc/app.py`; the board side is `firmware/lib/cor
 | `{"t":"note","name":"Disk nearly full","line":"C: has 8 GB left","icon":"disk","go":"more","warn":true}` | A banner for a few seconds. `go` is the page a tap opens: `ai`, `home`, `buttons`, `pc`, `more`. `warn` makes it amber, `hot` adds a tone. Output that is ready gets no banner |
 | `{"t":"game","s":"busy","why":"Blender is using 60% of your graphics card.","use":[300,115,40,20],"last":"Deadlock","tuned":true}` | The block to the right of the tabs, on every change: `free`, `busy` or `unknown`. The rest is for the panel behind it: `use` is what other programs take of the graphics card, graphics memory, processor and memory, in percent of the limit or `null`; `last` is the game a verdict would be about, or empty; `tuned` is true if verdicts have moved the limits |
 | `{"t":"fit","line":"Good, that fits. The limits stay as they are.","undo":false}` | The answer to a verdict, and whether it can be undone |
-| `{"t":"did","k":"task","ok":true}` | The answer to every `btn` |
+| `{"t":"did","k":"task","ok":true}` | The answer to every `btn`. `ok` is true only if it worked, as far as Windows tells |
 | `{"t":"flip","on":true}` | After `hello`, if set in `config.toml`. Turns picture and touch by 180 degrees; the board remembers it |
 | `{"t":"trace","on":true}` | Only with `app.py --trace`: the board then sends a `touch` line for each finished touch |
 
@@ -31,7 +32,7 @@ Icons: `printer`, `globe`, `app`, `model`, `disk`, `server`, `film`, `warning`, 
 
 | Message | When |
 |:--|:--|
-| `{"t":"hello","v":1,"fw":"0.2.0","panel":"ili9341"}` | At boot and in answer to `hi` |
+| `{"t":"hello","v":1,"fw":"0.3.0","panel":"ili9341"}` | At boot and in answer to `hi` |
 | `{"t":"btn","k":"mic"}` | A button: `mic`, `all`, `back`, `play`, `skip`, `task`, `snip`, `screens`, `hotkey`. `back` and `skip` are the previous and next track |
 | `{"t":"vol","v":64}` | While the volume slider moves, then once with `"end":true` |
 | `{"t":"fit","v":"lag"}` | A tap in the panel: `fine`, `lag`, `undo` or `reset` |

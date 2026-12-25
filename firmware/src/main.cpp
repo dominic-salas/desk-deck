@@ -17,7 +17,7 @@
 
 namespace {
 
-constexpr const char* kVersion = "0.2.0";
+constexpr const char* kVersion = "0.3.0";
 constexpr uint32_t kBootHoldMs = 2000;
 constexpr uint32_t kCalibrationIdleMs = 30000;
 constexpr uint8_t kFullLight = 255;

@@ -22,7 +22,7 @@ from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume, IMMDeviceEnumerato
 
 log = logging.getLogger("deskdeck.audio")
 
-_RENDER, _CAPTURE, _CONSOLE, _ACTIVE = 0, 1, 0, 1
+_RENDER, _CAPTURE, _CONSOLE, _COMMUNICATIONS, _ACTIVE = 0, 1, 0, 2, 1
 
 
 class Endpoint(Protocol):
@@ -50,6 +50,10 @@ class Backend(Protocol):
         ...
 
     def default_capture_id(self) -> str | None: ...
+
+    def call_capture_id(self) -> str | None:
+        """The microphone that calls use, when Windows has another one for them."""
+        ...
 
     def default_render_id(self) -> str | None: ...
 
@@ -95,8 +99,8 @@ class AudioController:
 
     def state(self) -> AudioState:
         endpoints = self._backend.endpoints()
-        default = self._backend.default_capture_id()
-        mic = next((_read(e) for e in endpoints if e.id == default), None)
+        mics = [_read(e) for e in self._mics(endpoints)]
+        mic = None if not mics or None in mics else all(mics)
         mutes = [_read(e) for e in self._targets(endpoints)]
         everything: bool | None = None
         if False in mutes:
@@ -130,12 +134,18 @@ class AudioController:
             return None
 
     def toggle_mic(self) -> None:
-        default = self._backend.default_capture_id()
-        for endpoint in self._backend.endpoints():
-            if endpoint.id == default:
-                muted = _read(endpoint)
-                if muted is not None:
-                    _write(endpoint, not muted)
+        mics = self._mics(self._backend.endpoints())
+        mutes = [_read(e) for e in mics]
+        muted = all(
+            m for m in mutes if m is not None
+        )  # one that is still live is muted along with the rest
+        for endpoint, now in zip(mics, mutes, strict=True):
+            if now is not None:
+                _write(endpoint, not muted)
+
+    def _mics(self, endpoints: Sequence[Endpoint]) -> list[Endpoint]:
+        used = {self._backend.default_capture_id(), self._backend.call_capture_id()}
+        return [e for e in endpoints if e.id in used]
 
     def toggle_all(self) -> None:
         targets = self._targets(self._backend.endpoints())
@@ -304,12 +314,15 @@ class CoreAudio:
     def default_capture_id(self) -> str | None:
         return self._default_id(_CAPTURE)
 
+    def call_capture_id(self) -> str | None:
+        return self._default_id(_CAPTURE, _COMMUNICATIONS)
+
     def default_render_id(self) -> str | None:
         return self._default_id(_RENDER)
 
-    def _default_id(self, flow: int) -> str | None:
+    def _default_id(self, flow: int, role: int = _CONSOLE) -> str | None:
         try:
-            return str(self._enumerator.GetDefaultAudioEndpoint(flow, _CONSOLE).GetId())
+            return str(self._enumerator.GetDefaultAudioEndpoint(flow, role).GetId())
         except COMError:
             return None
 

@@ -6,7 +6,7 @@ A small touch display for your desk that shows what your AIs and your PC are doi
 
 - **AI:** one flag for each AI you connect: working, output ready, needs you or stopped. Ollama, LM Studio and other LLM servers work without changing your programs, only their port. It never shows what an AI says.
 - **Home:** the clock, your AIs, the PC and eight buttons on one page: your own shortcut, mute, deafen, monitors off, the music keys and Task Manager.
-- **Buttons:** mute the mic, mute mic and sound together, previous track, play or pause, next track, Task Manager, a screen capture, monitors off, and a volume slider.
+- **Buttons:** mute the mic, mute mic and sound together, previous track, play or pause (its sign shows which), next track, Task Manager, a screen capture, monitors off, and a volume slider.
 - **PC:** CPU, temperature, memory and GPU, with five minutes of history.
 - **More:** graphics memory and temperature, loaded Ollama models, free disk space, and how long the PC has been on.
 - **The block at the bottom right:** green when a game would run well, yellow when a render, a local model or anything else takes too much. Tap it to see what does, and to say "It ran fine" or "It lagged" after a game, so that it learns what your PC can take.
@@ -55,11 +55,13 @@ Everything stays on your PC. There is no account, no cloud and no Wi-Fi on the b
 
    If it stops at `Connecting...`, hold the board's BOOT button until it goes on. If it picks the wrong port, name it: `.\deck flash COM5`.
 
-5. Start the PC program. It has no window, and from now on starts when you sign in:
+5. Start the PC program. It has no window, and starts again by itself if it crashes:
 
    ```powershell
    .\deck start
    ```
+
+   It does not start when you sign in, unless you want that: `.\deck autostart on`, and `.\deck autostart off` to end it.
 
 The board fills in within a few seconds.
 
@@ -88,7 +90,7 @@ The display is always on, and anyone who walks past your desk can read it. That 
 
 ## Games with strict anti-cheat
 
-The PC program installs no driver, opens no game and never changes one, and presses keys only when you tap a button. To know whether a game is running, it reads Windows' own list of running programs with their file names, how much each uses, and which window is in front. Without Afterburner it leaves CPU temperature blank instead of reaching for a driver.
+The PC program installs no driver, opens no game and never changes one, and acts only when you tap a button. To know whether a game is running, it reads Windows' own list of running programs with their file names, how much each uses, and which window is in front. If that is not a game, a tap on a button that presses keys also asks Windows whether it belongs to an administrator, since such a window drops the keys. Without Afterburner it leaves CPU temperature blank instead of reaching for a driver.
 
 MSI Afterburner is a separate program with a driver of its own. Old versions of that driver have a [known security hole](https://nvd.nist.gov/vuln/detail/CVE-2019-16098), and some players report that anti-cheat complained about Afterburner. No official word was found from Vanguard (Valorant, League of Legends) or Ricochet (Call of Duty) either way. If you play those and don't use Afterburner already, leave it out; everything else works without it.
 

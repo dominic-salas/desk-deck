@@ -4,6 +4,9 @@ import ctypes
 from collections.abc import Callable, Sequence
 from ctypes import wintypes
 
+import media
+from foreground import takes_keys, window_in_front
+
 Keys = list[tuple[int, bool]]  # (virtual key, is release)
 
 _CTRL, _SHIFT, _ESC, _S, _LWIN = 0x11, 0x10, 0x1B, 0x53, 0x5B
@@ -87,30 +90,50 @@ class Actions:
         send_input: Callable[[Keys], int] = _send_input,
         shell_execute: Callable[[str], bool] = _shell_execute,
         screens_off: Callable[[], bool] = _screens_off,
+        control: Callable[[str], bool | None] = media.control,
+        gaming: Callable[[], bool] = lambda: False,
+        takes: Callable[[], bool] = lambda: takes_keys(window_in_front()),
     ) -> None:
         self._hotkey = hotkey
         self._send_input = send_input
         self._shell_execute = shell_execute
         self._screens_off = screens_off
+        self._control = control
+        self._gaming = gaming
+        self._takes = takes
 
     def perform(self, key: str) -> bool:
         """Run the action for a button key. False if unknown or Windows refused."""
         match key:
             case "task":
-                return self._chord(_CTRL, _SHIFT, _ESC) or self._shell_execute("taskmgr.exe")
+                keys = self._keys_arrive() and self._chord(_CTRL, _SHIFT, _ESC)
+                return keys or self._shell_execute("taskmgr.exe")
             case "play":
-                return self._chord(_PLAY_PAUSE)
+                return self._media(key, _PLAY_PAUSE)
             case "back":
-                return self._chord(_PREVIOUS_TRACK)
+                return self._media(key, _PREVIOUS_TRACK)
             case "skip":
-                return self._chord(_NEXT_TRACK)
+                return self._media(key, _NEXT_TRACK)
             case "snip":
-                return self._chord(_LWIN, _SHIFT, _S)
+                keys = self._keys_arrive() and self._chord(_LWIN, _SHIFT, _S)
+                return keys or self._shell_execute("ms-screenclip:")
             case "screens":
                 return self._screens_off()
             case "hotkey":  # config.toml may leave it empty
-                return bool(self._hotkey) and self._chord(*self._hotkey)
+                return bool(self._hotkey) and self._keys_arrive() and self._chord(*self._hotkey)
         return False
+
+    def _keys_arrive(self) -> bool:
+        """False with an administrator's window in front, such as Task Manager: Windows then
+        drops the keys and does not say so. A game is never asked what it is."""
+        return self._gaming() or self._takes()
+
+    def _media(self, key: str, code: int) -> bool:
+        took = self._control(key)
+        if took is None:
+            self._chord(code)  # a player that Windows does not know may still listen
+            return False
+        return took
 
     def _chord(self, *keys: int) -> bool:
         release = [(key, True) for key in reversed(keys)]

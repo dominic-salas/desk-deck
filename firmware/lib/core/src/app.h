@@ -136,6 +136,7 @@ struct Model {
     bool judged;  // and a verdict was given: verdict says what it changed
     bool undo;
     char verdict[kReasonLen + 1];
+    bool playing = false;  // the PC plays something that Play would pause
     int infoCount;
     InfoRow info[kInfoRows];
     Note note;

@@ -41,6 +41,7 @@ class World:
             card=self,
             left=lambda: self.get("memory", self.left),
             front=lambda: self.front,
+            image=lambda pid: self.procs[pid]["exe"] if pid in self.procs else "",
             worked=lambda: self.worked + sum(p["cpu"] for p in self.procs.values()),
             threads=24,
         )
@@ -110,6 +111,15 @@ class World:
 @pytest.fixture
 def world(tmp_path: Path) -> World:
     return World(tmp_path)
+
+
+def test_knows_a_game_in_front_and_takes_an_unreadable_one_for_a_game(world):
+    world.add(20, 1, "deadlock.exe", STEAM + "\\Deadlock\\game\\bin\\deadlock.exe")
+    assert not world.feed.game_in_front()  # explorer
+    world.front = 20
+    assert world.feed.game_in_front()
+    world.front = 99
+    assert world.feed.game_in_front()
 
 
 def test_starts_unknown_and_is_free_after_half_a_minute(world):

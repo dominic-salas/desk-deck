@@ -118,8 +118,8 @@ TEST(alert_and_clear_need_id) {
 
 TEST(encodes_board_messages) {
     char b[128];
-    encodeHello(b, sizeof b, "0.2.0", "ili9341");
-    CHECK_STR(b, "{\"t\":\"hello\",\"v\":1,\"fw\":\"0.2.0\",\"panel\":\"ili9341\"}");
+    encodeHello(b, sizeof b, "0.3.0", "ili9341");
+    CHECK_STR(b, "{\"t\":\"hello\",\"v\":1,\"fw\":\"0.3.0\",\"panel\":\"ili9341\"}");
     const char* keys[] = {"mic", "all", "task", "play", "snip", "screens", "back", "skip", "hotkey"};
     for (int i = 0; i < kButtons; ++i) {
         encodeButton(b, sizeof b, Button(i));
