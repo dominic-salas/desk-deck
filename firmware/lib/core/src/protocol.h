@@ -4,7 +4,7 @@
 
 namespace deck {
 
-constexpr size_t kMaxLine = 1024;
+constexpr size_t kMaxLine = 2048;
 
 // Collects bytes into lines. A line longer than kMaxLine is discarded whole.
 class LineReader {
@@ -21,7 +21,7 @@ private:
 };
 
 enum class MsgType : uint8_t {
-    Hi, Stats, Audio, Ai, Alert, Clear, Note, Flip, Info, Time, Game, Did, Trace
+    Hi, Stats, Audio, Ai, Alert, Clear, Note, Flip, Info, Time, Game, Did, Trace, Fit
 };
 
 struct Message {
@@ -33,12 +33,14 @@ struct Message {
     Audio audio;
     int total;
     int count;
+    char lost[kLostLen + 1];  // Ai: why no AI can report, or empty
     Session rows[kMaxRows];
     Alert alert;  // Clear uses alert.id only
     Note note;
     uint32_t epoch;  // Time
     int16_t offset;  // Time: local minutes from UTC
     Game game;
+    GameWhy why;  // Game; Fit uses why.reason for the answer
     Button key;  // Did
 };
 
@@ -51,6 +53,7 @@ size_t encodeButton(char* out, size_t cap, Button key);
 size_t encodeId(char* out, size_t cap, const char* type, const char* id);
 size_t encodeBare(char* out, size_t cap, const char* type);  // up
 size_t encodeClear(char* out, size_t cap, const char* page, const char* key);
+size_t encodeFit(char* out, size_t cap, const char* verdict);  // fine, lag, undo, reset
 size_t encodeVolume(char* out, size_t cap, int volume, bool end);
 
 }  // namespace deck

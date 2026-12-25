@@ -81,8 +81,25 @@ const Icon* infoIcon(InfoIcon key, bool big) {
     return nullptr;
 }
 
+// Up to max lines; the last ends in ".." when the rest does not fit.
+void paragraph(Canvas& c, const Font& f, int x, int base, int step, const char* s, int width, int max,
+               uint16_t colour) {
+    char rest[kReasonLen + 1];
+    snprintf(rest, sizeof rest, "%s", s);
+    for (int line = 0; line < max && rest[0]; ++line, base += step) {
+        if (line == max - 1) {
+            drawTextFitted(c, f, x, base, rest, width, colour);
+            return;
+        }
+        char first[kReasonLen + 1], second[kReasonLen + 1];
+        wrapText(f, rest, width, first, second, sizeof first);
+        text(c, f, x, base, first, colour);
+        snprintf(rest, sizeof rest, "%s", second);
+    }
+}
+
 // One AI as a bar: a rising light works, full green has output ready, full red
-// needs you, split amber stopped, a stub is quiet.
+// needs you, full white waits for you, split amber stopped, a stub is quiet.
 void lane(Canvas& c, State s, int x, int y, int w, int h, uint32_t now, int k) {
     if (!c.touches(x, y, w, h)) return;
     if (s == State::Need) {
@@ -92,6 +109,8 @@ void lane(Canvas& c, State s, int x, int y, int w, int h, uint32_t now, int k) {
         c.fill(x, y + h * 58 / 100, w, h - h * 58 / 100, kWarn);
     } else if (s == State::Done) {
         c.fill(x, y, w, h, kOk);
+    } else if (s == State::Wait) {
+        c.fill(x, y, w, h, kBright);
     } else if (s == State::Idle) {
         c.fill(x, y + h - 5, w, 5, kTrack);
     } else {
@@ -132,13 +151,12 @@ void Ui::paintPage(int page, Canvas& c) {
 
 void Ui::home(Canvas& c) {
     const Model& m = app_.model();
-    if (m.timeKnown && c.touches(0, 8, 176, 84)) {
+    if (m.timeKnown && c.touches(0, 4, 176, geo::kTopH - 4)) {
         uint32_t minute = m.local / 60 % 1440;
         int hour = int(minute / 60) % 12;
         char clock[8];
         snprintf(clock, sizeof clock, "%d:%02d", hour ? hour : 12, int(minute % 60));
-        const Font& f = strlen(clock) > 4 ? fontNum70 : fontNum80;
-        text(c, f, 10, 68, clock, kBright);
+        text(c, fontNum70, 10, 52, clock, kBright);
         // civil date from days since 1970 (Howard Hinnant's algorithm)
         uint32_t days = m.local / 86400, z = days + 719468, era = z / 146097;
         uint32_t doe = z - era * 146097;
@@ -151,7 +169,7 @@ void Ui::home(Canvas& c) {
                                              "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
         char date[32];
         snprintf(date, sizeof date, "%s, %s %d", weekdays[(days + 4) % 7], months[(month - 1) % 12], day);
-        text(c, fontSemi15, 12, 87, date, kDim);
+        text(c, fontSemi15, 12, 68, date, kDim);
     }
 
     int work = 0, done = 0, stopped = 0, need = 0, waiting = 0;
@@ -159,19 +177,22 @@ void Ui::home(Canvas& c) {
         State s = m.rows[i].state;
         work += s == State::Work, done += s == State::Done;
         stopped += s == State::Fail;
+        waiting += s == State::Wait;
         if (s == State::Need) ++(m.rows[i].cleared ? waiting : need);
     }
     const int x0 = geo::kLanesX;
-    icon(c, iconAi26, x0, 12, kBright);
-    int wide = m.rowCount > 6 ? 8 : 11, gap = m.rowCount > 6 ? 4 : 5;
-    for (int i = 0; i < m.rowCount && i < 8; ++i)
+    icon(c, iconAi26, x0, 6, kBright);
+    // as many bars as there are AIs, in the 98 pixels beside the logo
+    int each = m.rowCount > 6 ? 98 / m.rowCount : 16, gap = each > 12 ? 5 : each > 7 ? 3 : 2;
+    int wide = each - gap;
+    for (int i = 0; i < m.rowCount; ++i)
         if (m.rows[i].state == State::Need && m.rows[i].cleared)
             c.fill(x0 + 36 + i * (wide + gap), geo::kLanesY, wide, geo::kLaneH, grey(0x77));
         else
             lane(c, m.rows[i].state, x0 + 36 + i * (wide + gap), geo::kLanesY, wide, geo::kLaneH, m.now, i);
     char line[32];
     if (m.total < 0) {
-        text(c, fontBold20, x0, 64, "--", kDim);
+        text(c, fontBold20, x0, 48, "--", kDim);
     } else {
         if (work)
             snprintf(line, sizeof line, "%d working", work);
@@ -181,86 +202,90 @@ void Ui::home(Canvas& c) {
             snprintf(line, sizeof line, "%d waiting", waiting);
         else
             snprintf(line, sizeof line, "All quiet");
-        text(c, fontBold20, x0, 64, line, kBright);
+        text(c, fontBold20, x0, 48, line, kBright);
         if (stopped) {
             snprintf(line, sizeof line, "%d stopped", stopped);
-            text(c, fontBold16, x0, 84, line, kWarn);
+            text(c, fontBold16, x0, 66, line, kWarn);
+        } else if (waiting && (work || done)) {
+            snprintf(line, sizeof line, "%d waiting", waiting);
+            text(c, fontBold16, x0, 66, line, kBright);
         } else if (work && done) {
             snprintf(line, sizeof line, "%d ready", done);
-            text(c, fontBold16, x0, 84, line, kOk);
+            text(c, fontBold16, x0, 66, line, kOk);
+        } else if (m.lost[0]) {
+            text(c, fontSemi15, x0, 66, "no AI can report", kDim);
         } else {
-            text(c, fontSemi15, x0, 84, work ? "none need you" : "nothing running", kDim);
+            text(c, fontSemi15, x0, 66, work ? "none need you" : waiting ? "for you" : "nothing running", kDim);
         }
     }
 
     // AIs that wait take the right half and leave the clock alone
     if (m.redShown > 0) {
         int width = int(lroundf(140 * m.redShown)), q = app_.newestNeed();
-        Rect old = c.narrow(kScreenW - width, 0, width, 93);
-        c.fill(180, 0, 140, 93, down(m, Hit::Hero) ? kRedDown : kRed);
+        Rect old = c.narrow(kScreenW - width, 0, width, geo::kTopH);
+        c.fill(180, 0, 140, geo::kTopH, down(m, Hit::Hero) ? kRedDown : kRed);
         if (q >= 0) {
-            icon(c, iconAi22, 190, 9, kInk);
+            icon(c, iconAi22, 190, 3, kInk);
             if (need > 1)
                 snprintf(line, sizeof line, "%d need you", need);
             else
                 snprintf(line, sizeof line, "needs you");
-            text(c, fontBold17, 218, 26, line, kInk);
+            text(c, fontBold17, 218, 20, line, kInk);
             // a long name drops a size before it is cut
-            const Font& big = textWidth(fontCond32, m.rows[q].name) > 122 ? fontCond24 : fontCond32;
-            drawTextFitted(c, big, 190, 58, m.rows[q].name, 122, kInk);
+            const Font& big = textWidth(fontCond28, m.rows[q].name) > 122 ? fontCond24 : fontCond28;
+            drawTextFitted(c, big, 190, 46, m.rows[q].name, 122, kInk);
             int minutes = app_.minutes(q);
             if (need > 1) {
                 snprintf(line, sizeof line, "and %d more", need - 1);
-                text(c, fontSemi16, 190, 80, line, kInk);
+                text(c, fontSemi16, 190, 65, line, kInk);
             } else if (minutes >= 0) {
                 char age[24];
                 span(age, minutes);
                 snprintf(line, sizeof line, "for %s", minutes < 1 ? "a moment" : age);
-                text(c, fontSemi16, 190, 80, line, kInk);
+                text(c, fontSemi16, 190, 65, line, kInk);
             }
         }
         c.clip = old;
     }
-    c.fill(0, 93, kScreenW, 1, kLine);
+    c.fill(0, geo::kTopH, kScreenW, 1, kLine);
 
     for (int i = 0; i < 4; ++i) {
         int x = i * 80;
         if (!c.touches(x, geo::kStatY, 80, geo::kStatH)) continue;
         bool isHot = app_.flagged(i);
-        if (isHot)
-            c.fill(x, geo::kStatY, 80, 50, kWarn);
-        else if (down(m, Hit::Stat, i))
-            c.fill(x, geo::kStatY, 80, 50, kRaised);
-        if (i) c.fill(x, geo::kStatY, 1, 50, kLine);
+        if (isHot || down(m, Hit::Stat, i)) c.fill(x, geo::kStatY, 80, geo::kStatH, isHot ? kWarn : kRaised);
+        if (i) c.fill(x, geo::kStatY, 1, geo::kStatH, kLine);
         uint16_t ink = isHot ? kInk : kBright;
-        icon(c, statIcon(i, 15), x + 9, 100, isHot ? kInk : kDim);
-        text(c, fontSemi14, x + 28, 112, kStat[i].name, isHot ? kInk : kDim);
+        text(c, fontSemi14, x + 6, geo::kStatY + 18, kStat[i].name, isHot ? kInk : kDim);
         char value[12];
         number(value, reading(m, i));
-        int end = text(c, fontNum29, x + 9, 137, value, ink);
-        if (reading(m, i) >= 0) text(c, fontBold16, end + 1, 137, kStat[i].unit, ink);
-        int bar = i ? 79 : 80, part = reading(m, i) < 0 ? 0 : reading(m, i);
-        c.fill(x + (i ? 1 : 0), 141, bar, 3, isHot ? rgb(0xa06c1c) : kRaised);
-        c.fill(x + (i ? 1 : 0), 141, 80 * (part > 100 ? 100 : part) / 100, 3, ink);
+        // three digits leave no room for the unit
+        int unit = reading(m, i) < 0 || reading(m, i) > 99 ? 0 : textWidth(fontBold14, kStat[i].unit) + 1;
+        int end = text(c, fontCond24, x + 76 - unit - textWidth(fontCond24, value), geo::kStatY + 19, value, ink);
+        if (unit) text(c, fontBold14, end + 1, geo::kStatY + 19, kStat[i].unit, ink);
+        int part = reading(m, i) < 0 ? 0 : reading(m, i) > 100 ? 100 : reading(m, i);
+        const int y = geo::kStatY + geo::kStatH - 3;
+        c.fill(x + (i ? 1 : 0), y, i ? 79 : 80, 3, isHot ? rgb(0xa06c1c) : kRaised);
+        c.fill(x + (i ? 1 : 0), y, 80 * part / 100, 3, ink);
     }
-    c.fill(0, 144, kScreenW, 1, kLine);
 
-    for (int i = 0; i < 2; ++i) {
-        const Rect& r = i ? geo::kAllBig : geo::kMicBig;
+    static const Icon* const glyphs[kPageKeys] = {&iconHotkey32, &iconMic32,  &iconDeaf32, &iconScreens32,
+                                                  &iconBack32,   &iconPlay32, &iconSkip32, &iconTask32};
+    for (int i = 0; i < kPageKeys; ++i) {
+        const Rect r = geo::homeRect(i);
         if (!c.touches(r.x, r.y, r.w, r.h)) continue;
-        bool muted = (i ? m.audio.all : m.audio.mic) == 1;
-        bool pressed = down(m, i ? Hit::BigAll : Hit::BigMic);
+        const Button key = kHomeKeys[i];
+        bool muted = (key == Button::Mic && m.audio.mic == 1) || (key == Button::All && m.audio.all == 1);
+        bool pressed = down(m, Hit::HomeKey, i);
         uint16_t fill = muted ? (pressed ? grey(0xcf) : kBright) : (pressed ? kTrack : kPanel);
         uint16_t ink = muted ? kInk : kBright;
         c.roundRect(r, 3, fill, muted ? fill : kLine);
-        const Icon& glyph = i ? (muted ? iconAllOff26 : iconAll26) : (muted ? iconMicOff26 : iconMic26);
-        icon(c, glyph, r.x + 11, r.y + 9, ink);
-        text(c, fontBold17, r.x + 47, r.y + 20, i ? "Mic + sound" : "Mic", ink);
-        Button key = i ? Button::All : Button::Mic;
-        const char* state = muted ? "Muted" : (i ? m.audio.all : m.audio.mic) == 0 ? "On" : "--";
-        if (m.flashing && m.flashKey == key && m.answer != Answer::Waiting)
-            state = m.answer == Answer::Sent ? "Sent" : "Didn't work";
-        text(c, fontSemi15, r.x + 47, r.y + 37, state, muted ? kInk : kDim);
+        const Icon* glyph = !muted ? glyphs[i] : key == Button::Mic ? &iconMicOff32 : &iconDeafOff32;
+        if (m.flashing && m.flashKey == key && m.answer == Answer::Failed) glyph = &iconCross32;
+        // the mute keys show the new state itself
+        bool plain = key != Button::Mic && key != Button::All;
+        if (plain && m.flashing && m.flashKey == key && m.answer == Answer::Sent) glyph = &iconDone32;
+        icon(c, *glyph, r.x + (r.w - 32) / 2, r.y + (r.h - 32) / 2 + (pressed ? 1 : 0), ink);
     }
 }
 
@@ -270,17 +295,29 @@ void Ui::ai(Canvas& c) {
     const Model& m = app_.model();
     AiList list = app_.aiList();
     if (m.total < 0) text(c, fontBold17, 12, 26, "--", kDim);
+    int top = -m.scroll[int(Page::Ai)];
+    if (m.lost[0] && c.touches(0, top, kScreenW, geo::kLostH)) {
+        icon(c, iconWarning24, 12, top + 11, kWarn);
+        paragraph(c, fontSemi16, 46, top + 19, 18, m.lost, 264, 2, kBright);
+        c.fill(0, top + geo::kLostH - 1, kScreenW, 1, kLine);
+    }
     if (m.total == 0) {
-        text(c, fontBold17, 12, 30, "No AI connected yet", kBright);
-        text(c, fontSemi16, 12, 54, "docs/AI.md on the PC says how.", kDim);
+        top += m.lost[0] ? geo::kLostH : 0;
+        text(c, fontBold17, 12, top + 30, "No AI connected yet", kBright);
+        text(c, fontSemi16, 12, top + 54, "docs/AI.md on the PC says how.", kDim);
     }
     for (int i = 0; i < list.count; ++i) {
         const AiItem& item = list.items[i];
         const Session& s = m.rows[item.row];
         int y = item.y;
-        if (!c.touches(0, y, kScreenW, item.h)) continue;
+        if (!c.touches(item.x, y, item.w, item.h)) continue;
         bool pressed = down(m, Hit::Row, item.row);
-        if (item.card) {
+        const Icon* glyph = infoIcon(s.icon, true);
+        if (item.quiet) {
+            if (pressed) c.fill(item.x, y, item.w, item.h, kRaised);
+            icon(c, glyph ? *glyph : iconAi24, item.x + 10, y + 5, kDim);
+            drawTextFitted(c, fontSemi15, item.x + 40, y + 22, s.name, 116, kDim);
+        } else if (item.card) {
             c.fill(0, y, kScreenW, item.h, pressed ? kRedDown : kRed);
             icon(c, iconNeed24, 12, y + 11, kInk);
             drawTextFitted(c, fontCond28, 46, y + 32, s.name, 182, kInk);
@@ -296,14 +333,14 @@ void Ui::ai(Canvas& c) {
             text(c, fontSemi17, 13, y + 67, line, kInk);
         } else {
             if (pressed) c.fill(0, y, kScreenW, item.h, kRaised);
-            const bool waiting = s.state == State::Need;  // not yet dealt with, it is a card
+            const bool waiting = s.state == State::Need;  // dealt with, or it would be a card
             if (waiting)
                 c.fill(6, y + 7, 7, 27, grey(0x77));
             else
                 lane(c, s.state, 6, y + 7, 7, 27, m.now, item.row);
-            const Icon* glyph = infoIcon(s.icon, true);
             icon(c, glyph ? *glyph : iconAi24, 22, y + 8, waiting ? kDim : kBright);
             const char* word = waiting ? "Waiting"
+                               : s.state == State::Wait ? "Your turn"
                                : s.state == State::Fail ? "Stopped"
                                : s.state == State::Done ? "Ready"
                                                         : "Working";
@@ -323,17 +360,7 @@ void Ui::ai(Canvas& c) {
             int room = edge - textWidth(fontBold17, word) - 8 - 54;
             drawTextFitted(c, fontCond24, 54, y + 29, s.name, room, waiting ? kDim : kBright);
         }
-        c.fill(0, y + item.h - 1, kScreenW, 1, kLine);
-    }
-    if (list.quietY >= 0 && c.touches(0, list.quietY, kScreenW, geo::kQuietH)) {
-        char names[kMaxRows * (kNameLen + 2)] = "";
-        for (int i = 0; i < m.rowCount; ++i) {
-            if (m.rows[i].state != State::Idle) continue;
-            size_t n = strlen(names);
-            snprintf(names + n, sizeof names - n, "%s%s", n ? ", " : "", m.rows[i].name);
-        }
-        text(c, fontBold16, 12, list.quietY + 26, "Quiet", kDim);
-        drawTextFitted(c, fontSemi16, 64, list.quietY + 26, names, 244, kDim);
+        if (!item.quiet) c.fill(0, y + item.h - 1, kScreenW, 1, kLine);
     }
 }
 
@@ -360,11 +387,11 @@ void Ui::buttons(Canvas& c) {
             c.clip = old;
         }
     }
-    static const char* const names[kButtons] = {"Mic",  "Mic + sound",  "Back",           "Play",
-                                                "Skip", "Task Manager", "Capture screen", "Monitors off"};
-    static const Icon* const glyphs[kButtons] = {&iconMic26,  &iconAll26,  &iconBack32, &iconPlay32,
-                                                 &iconSkip32, &iconTask32, &iconSnip32, &iconScreens32};
-    for (int i = 0; i < kButtons; ++i) {
+    static const char* const names[kPageKeys] = {"Mic",  "Mic + sound",  "Back",           "Play",
+                                                 "Skip", "Task Manager", "Capture screen", "Monitors off"};
+    static const Icon* const glyphs[kPageKeys] = {&iconMic26,  &iconDeaf26, &iconBack32, &iconPlay32,
+                                                  &iconSkip32, &iconTask32, &iconSnip32, &iconScreens32};
+    for (int i = 0; i < kPageKeys; ++i) {
         Rect r = geo::keyRect(i);
         if (!c.touches(r.x, r.y, r.w, r.h)) continue;
         bool wide = i < 2, muted = wide && (i ? m.audio.all : m.audio.mic) == 1;
@@ -377,7 +404,7 @@ void Ui::buttons(Canvas& c) {
         int o = pressed ? 1 : 0;
         const char* label = sent ? "Sent" : flash ? "Failed" : muted ? (i ? "All muted" : "Mic muted") : names[i];
         if (wide) {
-            icon(c, muted ? (i ? iconAllOff26 : iconMicOff26) : *glyphs[i], r.x + 5, r.y + 10 + o, ink);
+            icon(c, muted ? (i ? iconDeafOff26 : iconMicOff26) : *glyphs[i], r.x + 5, r.y + 10 + o, ink);
             text(c, fontBold15, r.x + 33, r.y + 29 + o, label, ink);
             continue;
         }
@@ -517,8 +544,7 @@ void Ui::paintFixed(Canvas& c) {
     }
     // The gaming bar fills all the room right of the tabs. Its colours also differ in
     // brightness: dark green is free, bright amber busy, near black unknown.
-    const int gx = geo::kTabW * kPages;
-    c.fill(gx, kBodyH, kScreenW - gx, kBarH,
+    c.fill(geo::kGameX, kBodyH, kScreenW - geo::kGameX, kBarH,
            m.game == Game::Free ? kFree : m.game == Game::Busy ? kWarn : kRaised);
 }
 
@@ -553,6 +579,78 @@ void Ui::alert(Canvas& c) {
     drawTextCentred(c, fontBold19, 260, 211, "Later", kInk);
 }
 
+// Why the gaming bar has its colour, and two buttons to correct it.
+void Ui::panel(Canvas& c) {
+    const Model& m = app_.model();
+    const uint16_t tint = m.game == Game::Free ? kOk : m.game == Game::Busy ? kWarn : kDim;
+    c.fill(0, 0, kScreenW, kScreenH, kBg);
+    c.fill(0, 0, kScreenW, 4, m.game == Game::Free ? kFree : tint);
+    const char* title = m.judged               ? "Noted"
+                        : m.game == Game::Free ? "Good to game"
+                        : m.game == Game::Busy ? "Games would lag"
+                                               : "Can't tell yet";
+    text(c, fontCond28, 12, 34, title, m.judged ? kBright : tint);
+    if (down(m, Hit::PanelClose, 0)) c.fill(geo::kPanelCloseX, 4, kScreenW - geo::kPanelCloseX, 40, kRaised);
+    icon(c, iconCross24, 284, 12, kBright);
+    if (m.why.tuned && !m.judged)
+        right(c, fontBold16, 262, 31, "Reset", down(m, Hit::PanelReset) ? kBright : kDim);
+    paragraph(c, fontSemi16, 12, 55, 18, m.judged ? m.verdict : m.why.reason, 296, 2, kBright);
+
+    // how much of what a game can spare the background work takes; the line is the limit
+    static const char* const names[kUses] = {"Graphics card", "Graphics memory", "Processor", "Memory"};
+    const int limit = geo::kUseX + geo::kUseW * 2 / 3;
+    for (int i = 0; i < kUses; ++i) {
+        const int y = geo::kUseY + i * geo::kUseStep, use = m.why.use[i];
+        text(c, fontSemi15, 12, y + 11, names[i], kDim);
+        c.fill(geo::kUseX, y + 2, geo::kUseW, 8, kRaised);
+        int part = geo::kUseW * 2 * (use > 150 ? 150 : use) / 300;
+        if (use > 0) c.fill(geo::kUseX, y + 2, part < 2 ? 2 : part, 8, use >= 100 ? kWarn : kBright);
+    }
+    c.fill(limit, geo::kUseY - 2, 2, geo::kUseStep * kUses - 2, kDim);
+
+    char ask[64];
+    if (m.judged)
+        ask[0] = '\0';
+    else if (m.why.last[0])
+        snprintf(ask, sizeof ask, "How did %s run?", m.why.last);
+    else
+        snprintf(ask, sizeof ask, "How do games run right now?");
+    drawTextFitted(c, fontBold16, 12, 175, ask, 296, kBright);
+    auto key = [&](const Rect& r, const char* label, bool pressed) {
+        c.roundRect(r, 3, pressed ? kTrack : kPanel, kLine);
+        drawTextCentred(c, fontBold19, r.x + r.w / 2, r.y + 30, label, kBright);
+    };
+    if (!m.judged) {
+        key(geo::kPanelLeft, "It ran fine", down(m, Hit::PanelFine));
+        key(geo::kPanelRight, "It lagged", down(m, Hit::PanelLag));
+    } else {
+        if (m.undo) key(geo::kPanelLeft, "Undo", down(m, Hit::PanelUndo));
+        key(geo::kPanelRight, "Done", down(m, Hit::PanelClose, 1));
+    }
+}
+
+// Opens as a circle from where it belongs.
+void Ui::reveal(Canvas& c, float cx, float cy, float shown, void (Ui::*paint)(Canvas&)) {
+    const Rect area = c.clip;
+    const float r = shown * 400;
+    float fx = fabsf(area.x - cx), fy = fabsf(area.y - cy);
+    float gx = fabsf(area.x + area.w - cx), gy = fabsf(area.y + area.h - cy);
+    float farX = fx > gx ? fx : gx, farY = fy > gy ? fy : gy;
+    if (farX * farX + farY * farY <= r * r) {
+        (this->*paint)(c);
+        return;
+    }
+    constexpr int kBand = 4;
+    for (int bx = area.x; bx < area.x + area.w; bx += kBand) {
+        float dx = bx + kBand / 2.0f - cx;
+        if (dx * dx >= r * r) continue;
+        int half = int(sqrtf(r * r - dx * dx));
+        Rect old = c.narrow(bx, int(cy) - half, kBand, 2 * half + 1);
+        if (c.clip.w && c.clip.h) (this->*paint)(c);
+        c.clip = old;
+    }
+}
+
 void Ui::calibration(Canvas& s) {
     const Model& m = app_.model();
     char line[40];
@@ -578,28 +676,11 @@ void Ui::paintOverlay(Canvas& c) {
         calibration(c);
         return;
     }
+    const float middle = kBodyH + kBarH / 2.0f;
+    if (m.panelShown > 0) reveal(c, (geo::kGameX + kScreenW) / 2.0f, middle, m.panelShown, &Ui::panel);
     if (m.noteShown > 0) note(c);
-    if (m.alertShown <= 0) return;
-
-    // the alert opens as a circle from the AI tab
-    const float cx = geo::tabX(int(Page::Ai)) + geo::kTabW / 2.0f, cy = kBodyH + 20.0f, r = m.alertShown * 380;
-    const Rect area = c.clip;
-    float fx = fabsf(area.x - cx), fy = fabsf(area.y - cy);
-    float gx = fabsf(area.x + area.w - cx), gy = fabsf(area.y + area.h - cy);
-    float farX = fx > gx ? fx : gx, farY = fy > gy ? fy : gy;
-    if (farX * farX + farY * farY <= r * r) {
-        alert(c);
-        return;
-    }
-    constexpr int kBand = 4;
-    for (int bx = area.x; bx < area.x + area.w; bx += kBand) {
-        float dx = bx + kBand / 2.0f - cx;
-        if (dx * dx >= r * r) continue;
-        int half = int(sqrtf(r * r - dx * dx));
-        Rect old = c.narrow(bx, int(cy) - half, kBand, 2 * half + 1);
-        if (c.clip.w && c.clip.h) alert(c);
-        c.clip = old;
-    }
+    if (m.alertShown > 0)
+        reveal(c, geo::tabX(int(Page::Ai)) + geo::kTabW / 2.0f, middle, m.alertShown, &Ui::alert);
 }
 
 }  // namespace deck

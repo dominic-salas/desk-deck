@@ -107,7 +107,8 @@ long within(JsonVariantConst v, long max) {
     return n < 0 ? -1 : n > max ? max : n;
 }
 
-constexpr const char* kButtonKeys[kButtons] = {"mic", "all", "task", "play", "snip", "screens", "back", "skip"};
+constexpr const char* kButtonKeys[kButtons] = {"mic",     "all",  "task", "play",   "snip",
+                                                "screens", "back", "skip", "hotkey"};
 
 State stateOf(const char* s) {
     if (!s) return State::Idle;
@@ -115,6 +116,7 @@ State stateOf(const char* s) {
     if (!strcmp(s, "fail")) return State::Fail;
     if (!strcmp(s, "work")) return State::Work;
     if (!strcmp(s, "done")) return State::Done;
+    if (!strcmp(s, "wait")) return State::Wait;
     return State::Idle;
 }
 
@@ -161,6 +163,7 @@ bool parseLine(const char* line, size_t length, Message& out) {
             s.cleared = (row[6] | 0) == 1;
             ++out.count;
         }
+        copyText(out.lost, doc["lost"].as<const char*>());
         long n = doc["n"] | 0L;
         out.total = n < out.count ? out.count : n > 999 ? 999 : int(n);
     } else if (!strcmp(t, "alert") || !strcmp(t, "clear")) {
@@ -192,6 +195,15 @@ bool parseLine(const char* line, size_t length, Message& out) {
         out.type = MsgType::Game;
         const char* g = doc["s"] | "";
         out.game = !strcmp(g, "free") ? Game::Free : !strcmp(g, "busy") ? Game::Busy : Game::Unknown;
+        copyText(out.why.reason, doc["why"].as<const char*>());
+        copyText(out.why.last, doc["last"].as<const char*>());
+        for (int i = 0; i < kUses; ++i) out.why.use[i] = reading(doc["use"][i]);
+        out.why.tuned = doc["tuned"] | false;
+    } else if (!strcmp(t, "fit")) {
+        out.type = MsgType::Fit;
+        copyText(out.why.reason, doc["line"].as<const char*>());
+        if (!out.why.reason[0]) return false;
+        out.on = doc["undo"] | false;
     } else if (!strcmp(t, "trace")) {
         out.type = MsgType::Trace;
         out.on = doc["on"] | false;
@@ -265,6 +277,13 @@ size_t encodeClear(char* out, size_t cap, const char* page, const char* key) {
     doc["t"] = "clear";
     doc["p"] = page;
     doc["k"] = text;
+    return finish(doc, out, cap);
+}
+
+size_t encodeFit(char* out, size_t cap, const char* verdict) {
+    JsonDocument doc;
+    doc["t"] = "fit";
+    doc["v"] = verdict;
     return finish(doc, out, cap);
 }
 

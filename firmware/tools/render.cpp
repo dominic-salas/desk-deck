@@ -203,6 +203,24 @@ int main(int argc, char** argv) {
         s.tap(160, 17), s.run(300), s.save(("more_" + n + "_cleared").c_str());
     }
     {
+        const char* const all =
+            "[\"b\",\"Coding agent\",\"work\",12,\"app\"],[\"c\",\"Report writer\",\"wait\",3,\"server\"],"
+            "[\"d\",\"Local model\",\"done\",40,\"model\"],[\"e\",\"Night batch\",\"work\",1,\"clock\"],"
+            "[\"f\",\"Vision model\",\"idle\"],[\"g\",\"Transcriber\",\"idle\"],"
+            "[\"h\",\"Translator\",\"idle\"],[\"i\",\"Test runner\",\"idle\"],"
+            "[\"j\",\"Second model\",\"idle\"],[\"k\",\"Notes helper\",\"idle\"],"
+            "[\"l\",\"A rather long name here\",\"idle\"],[\"m\",\"Search helper\",\"idle\"]";
+        Shot s(dir);
+        s.usual(), s.ai(all, 12), s.run(1500), s.save("home_all");
+        s.go(Page::Ai), s.save("ai_all");
+        for (int y = 170; y >= 30; y -= 7) s.finger(true, 150, y, 10);
+        s.finger(false, 0, 0, 200), s.run(800), s.save("ai_all_below");
+        s.line("{\"t\":\"ai\",\"n\":1,\"lost\":\"Port 8765 is taken, so no AI can report.\","
+               "\"s\":[[\"b\",\"Coding agent\",\"idle\"]]}");
+        s.run(300), s.save("ai_lost");
+        s.go(Page::Home), s.save("home_lost");
+    }
+    {
         Shot s(dir);
         s.usual(), s.ai("", 0), s.run(500), s.go(Page::Ai), s.save("ai_none");
     }
@@ -223,6 +241,26 @@ int main(int argc, char** argv) {
         s.keep = "{\"t\":\"game\",\"s\":\"busy\"}", s.line(s.keep), s.run(100), s.save("gaming_busy");
         s.keep = "{\"t\":\"game\",\"s\":\"unknown\"}", s.line(s.keep), s.run(100), s.save("gaming_unknown");
         s.keep = "{\"t\":\"game\",\"s\":\"free\"}", s.line(s.keep), s.run(100), s.save("gaming_free");
+    }
+    {
+        Shot s(dir);
+        s.usual(), s.ai(kCalm, 4);
+        s.keep = "{\"t\":\"game\",\"s\":\"busy\",\"why\":\"Blender is using 60% of your graphics card.\","
+                 "\"use\":[300,117,38,20],\"tuned\":true}";
+        s.line(s.keep), s.run(1000), s.tap(300, 220), s.run(80), s.save("panel_opening");
+        s.run(700), s.save("panel_busy");
+        s.tap(230, 210);
+        s.line("{\"t\":\"fit\",\"undo\":true,\"line\":\"It will turn yellow a little sooner: at 16% of your graphics card, not 20%.\"}");
+        s.run(200), s.save("panel_judged");
+    }
+    for (const char* state : {"free", "unknown"}) {
+        Shot s(dir);
+        s.usual();
+        bool free = state[0] == 'f';
+        s.keep = std::string("{\"t\":\"game\",\"s\":\"") + state + "\",\"why\":\"" +
+                 (free ? "Backups and python hold 1.4 GB of graphics memory, which leaves enough." : "The graphics card can't be read.") +
+                 "\",\"use\":" + (free ? "[12,45,8,0]" : "[null,null,8,20]") + ",\"last\":\"Marvel Rivals\"}";
+        s.line(s.keep), s.run(1000), s.tap(300, 220), s.run(700), s.save((std::string("panel_") + state).c_str());
     }
     {
         Shot s(dir);

@@ -104,7 +104,7 @@ class Board:
 
     def connect(self) -> None:
         self.link.poll()
-        self.says({"t": "hello", "v": 1, "fw": "0.1.0", "panel": "ili9341"})
+        self.says({"t": "hello", "v": 1, "fw": "0.2.0", "panel": "ili9341"})
 
     def wait(self, seconds: float) -> None:
         self.clock.now += seconds

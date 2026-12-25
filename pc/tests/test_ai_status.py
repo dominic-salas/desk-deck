@@ -89,6 +89,7 @@ def test_a_taken_port_is_logged_and_not_shared(caplog: pytest.LogCaptureFixture)
         ai = AiStatus(SOURCES, other.getsockname()[1])
         ai.start()
         assert ai.port == 0 and "is taken" in caplog.text
+        assert ai.lost().endswith("is taken, so no AI can report.") and len(ai.lost()) <= 60
         ai.stop()
 
 

@@ -12,7 +12,21 @@ from urllib.parse import urlsplit
 ICONS = (
     "printer globe app model disk server film warning backup cube ai temp check stop clock gpu"
 ).split()
-MAX_SOURCES = 8  # rows the board keeps
+MAX_SOURCES = 16  # rows the board keeps
+
+# Windows virtual keys by the name used in config.toml.
+HELD = {"ctrl": 0x11, "shift": 0x10, "alt": 0x12, "win": 0x5B}
+NAMED = {
+    "space": 0x20, "tab": 0x09, "enter": 0x0D, "esc": 0x1B, "insert": 0x2D, "delete": 0x2E,
+    "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "up": 0x26, "down": 0x28,
+    "left": 0x25, "right": 0x27, "pause": 0x13,
+}  # fmt: skip
+KEYS = {
+    **{chr(code): code for code in range(0x30, 0x3A)},
+    **{chr(code).lower(): code for code in range(0x41, 0x5B)},
+    **{f"f{n}": 0x6F + n for n in range(1, 25)},
+    **NAMED,
+}
 
 
 class ConfigError(Exception):
@@ -30,6 +44,16 @@ class Source:
 
 
 @dataclass(frozen=True)
+class Limits:
+    """What other work may take before a game would suffer. The defaults are estimates."""
+
+    graphics_percent: float = 20.0  # of the whole card: about one frame in five
+    processor_percent: float = 33.0
+    game_graphics_gb: float = 7.0  # what a game wants for itself, as at 1440p
+    game_memory_gb: float = 8.0
+
+
+@dataclass(frozen=True)
 class Config:
     port: int = 8765
     settle: float = 2.0
@@ -37,6 +61,8 @@ class Config:
     disks: tuple[str, ...] = ()  # empty: every fixed drive
     heavy: tuple[str, ...] = ()
     flip: bool | None = None  # None: leave the board as it is
+    limits: Limits = Limits()
+    hotkey: tuple[int, ...] = (0x5B, 0x44)  # virtual keys: Windows + D, the desktop
 
 
 def load(path: Path) -> Config:
@@ -50,11 +76,11 @@ def load(path: Path) -> Config:
 
 
 def parse(data: dict[str, Any]) -> Config:
-    _only(data, ("ai", "pc", "board"), "the file")
-    ai, pc, board = (_table(data, name) for name in ("ai", "pc", "board"))
+    _only(data, ("ai", "pc", "game", "board"), "the file")
+    ai, pc, game, board = (_table(data, name) for name in ("ai", "pc", "game", "board"))
     _only(ai, ("port", "settle_seconds", "source"), "[ai]")
     _only(pc, ("disks", "heavy_programs"), "[pc]")
-    _only(board, ("flip",), "[board]")
+    _only(board, ("flip", "hotkey"), "[board]")
     listed = ai.get("source", [])
     if not isinstance(listed, list) or not all(isinstance(s, dict) for s in listed):
         raise ConfigError("write each AI under its own [[ai.source]]")
@@ -77,7 +103,38 @@ def parse(data: dict[str, Any]) -> Config:
         tuple(_disk(d) for d in _strings(pc, "disks")),
         _strings(pc, "heavy_programs"),
         flip,
+        _limits(game),
+        _hotkey(board.get("hotkey", "win+d")),
     )
+
+
+def _limits(table: dict[str, Any]) -> Limits:
+    most = {
+        "graphics_percent": 100,
+        "processor_percent": 100,
+        "game_graphics_gb": 256,
+        "game_memory_gb": 1024,
+    }
+    _only(table, most, "[game]")
+    for name, value in table.items():
+        if type(value) not in (int, float) or not 0 < value <= most[name]:
+            raise ConfigError(f"[game] {name} is a number above 0, up to {most[name]}")
+    return Limits(**{name: float(value) for name, value in table.items()})
+
+
+def _hotkey(value: object) -> tuple[int, ...]:
+    """The virtual keys of a shortcut such as "ctrl+shift+m", held in that order."""
+    if value == "":
+        return ()
+    names = [part.strip() for part in value.lower().split("+")] if isinstance(value, str) else []
+    held, last = names[:-1], names[-1] if names else ""
+    key = KEYS.get(last)
+    if key is None or len(set(held)) != len(held) or not all(name in HELD for name in held):
+        raise ConfigError(
+            '[board] hotkey is a shortcut such as "ctrl+shift+m": ctrl, shift, alt or win, '
+            "then one letter, digit, f1 to f24 or " + ", ".join(NAMED)
+        )
+    return (*(HELD[name] for name in held), key)
 
 
 def _source(entry: dict[str, Any]) -> Source:

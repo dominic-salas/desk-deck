@@ -38,6 +38,8 @@ private:
     void alert(Canvas& c);
     void note(Canvas& c);
     void calibration(Canvas& c);
+    void panel(Canvas& c);
+    void reveal(Canvas& c, float cx, float cy, float shown, void (Ui::*paint)(Canvas&));
 
     const App& app_;
 };

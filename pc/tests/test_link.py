@@ -46,7 +46,7 @@ def test_boot_noise_bad_lines_and_long_lines_are_dropped() -> None:
         + b"x" * 3000
         + b'\n{"t":"btn","k":"mic"}\r\n'
         + b'{"t":"btn","k":"'
-        + b"a" * 1100
+        + b"a" * 2100
         + b'"}\n'
         + b"[" * 1000
         + b"\n"
@@ -155,7 +155,7 @@ def test_encode_is_one_utf8_line_within_the_limit() -> None:
     assert encode({"t": "x", "d": "\u00b0"}) == '{"t":"x","d":"\u00b0"}\n'.encode()
     assert json.loads(encode({"t": "x"})) == {"t": "x"}
     with pytest.raises(ValueError):
-        encode({"t": "x" * 1100})
+        encode({"t": "x" * 2100})
     assert text("ok~", 8) == "ok~"
 
 

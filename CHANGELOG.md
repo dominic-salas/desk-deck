@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0 (2026-12-24)
+
+Update both sides: `.\deck setup`, `.\deck flash`, then `.\deck restart`.
+
+- The block now asks whether a game would run well: it adds up what all other programs take of the graphics card, its memory, the processor and the memory. A running game no longer turns it yellow.
+- Tap the block to see what takes the most, and say "It ran fine" or "It lagged" to move the limits. Undo and Reset take that back.
+- The limits are in `config.toml`, under `[game]`.
+- Home has eight buttons, with mute and deafen as pictures that show their state, and one that presses a shortcut of your choice.
+- Room for 16 AIs, quiet ones two in a row, and a new `waiting` flag for "your turn" without an alert.
+- The AI page says so when its port is taken.
+- A tapped thing stays lit for a moment, and a slightly dragged tap still counts.
+- The clock follows a change of time or time zone at once, and a restarted PC program leaves nothing old on the board.
+
 ## 0.1.0 (2026-12-24)
 
 First public version.

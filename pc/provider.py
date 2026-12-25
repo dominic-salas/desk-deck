@@ -9,7 +9,7 @@ from typing import Protocol
 class Session:
     id: str  # at most 8 characters
     name: str
-    state: str  # "need", "fail", "work", "done" or "idle"
+    state: str  # "need", "wait", "fail", "work", "done" or "idle"
     row: str = ""  # on an alert, the id of its AI's row; id is then the alert's own
     since: float = 0.0  # epoch seconds when the current state began, 0 if unknown
     icon: str = ""  # an icon key of the board
@@ -31,6 +31,10 @@ class StatusProvider(Protocol):
 
     def sessions(self) -> Sequence[Session]: ...
 
+    def lost(self) -> str:
+        """Why sessions() is not complete, at most 60 characters, or nothing."""
+        ...
+
     def open_session(self, session_id: str) -> None: ...
 
 
@@ -48,6 +52,9 @@ class StubProvider:
 
     def sessions(self) -> Sequence[Session]:
         return []
+
+    def lost(self) -> str:
+        return ""
 
     def open_session(self, session_id: str) -> None:
         return None
@@ -84,6 +91,17 @@ class StubInfo:
         return []
 
 
+@dataclass(frozen=True)
+class GameReport:
+    """What the board shows behind the gaming bar."""
+
+    why: str = ""  # at most 80 characters
+    # Graphics card, graphics memory, processor, memory: percent of what a game can spare.
+    use: tuple[int | None, ...] = (None,) * 4
+    last: str = ""  # the game that a verdict would be about, at most 28 characters
+    tuned: bool = False  # the limits are not the normal ones
+
+
 class GameProvider(Protocol):
     on_change: Callable[[], None] | None
     """Set by the app. Call it, from any thread, when state() would differ."""
@@ -94,6 +112,13 @@ class GameProvider(Protocol):
 
     def state(self) -> str:
         """ "free", "busy" or "unknown": whether heavy work has the PC."""
+        ...
+
+    def report(self) -> GameReport: ...
+
+    def judge(self, verdict: str) -> tuple[str, bool]:
+        """Learn from "fine", "lag", "undo" or "reset". Gives a line of at most 80 characters
+        that says what changed, and whether it can be undone."""
         ...
 
 
@@ -109,3 +134,9 @@ class StubGame:
 
     def state(self) -> str:
         return "unknown"
+
+    def report(self) -> GameReport:
+        return GameReport()
+
+    def judge(self, verdict: str) -> tuple[str, bool]:
+        return "Nothing here can learn from that.", False

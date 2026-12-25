@@ -5,18 +5,20 @@
 
 namespace deck {
 
-constexpr int kMaxRows = 8;
+constexpr int kMaxRows = 16;
 constexpr size_t kIdLen = 8;
 constexpr size_t kNameLen = 24;
 constexpr size_t kWhyLen = 40;
+constexpr size_t kLostLen = 60;
 constexpr int kInfoRows = 12;
 constexpr size_t kLabelLen = 18;
 constexpr size_t kValueLen = 20;
 constexpr char kDegree = '\x7f';  // degree sign inside stored text
 
-enum class State : uint8_t { Idle, Work, Done, Fail, Need };
-enum class Button : uint8_t { Mic, All, Task, Play, Snip, Screens, Back, Skip };
-constexpr int kButtons = 8;
+// Need is a prompt or a question; Wait is anything else that waits for the person.
+enum class State : uint8_t { Idle, Work, Done, Fail, Need, Wait };
+enum class Button : uint8_t { Mic, All, Task, Play, Snip, Screens, Back, Skip, Hotkey };
+constexpr int kButtons = 9;
 
 // Icon keys accepted from the PC, in this order.
 enum class InfoIcon : uint8_t {
@@ -57,6 +59,17 @@ struct Note {
 };
 
 enum class Game : uint8_t { Unknown, Free, Busy };
+constexpr size_t kReasonLen = 80;
+constexpr size_t kTitleLen = 28;
+constexpr int kUses = 4;  // graphics card, graphics memory, processor, memory
+
+// Why the gaming bar has its colour, for the panel behind it.
+struct GameWhy {
+    char reason[kReasonLen + 1];
+    int16_t use[kUses];          // percent of the limit, -1 unknown
+    char last[kTitleLen + 1];    // the game a verdict is about, empty for right now
+    bool tuned;                  // the limits are not the normal ones
+};
 
 struct InfoRow {
     char label[kLabelLen + 1];

@@ -10,6 +10,7 @@ class Fakes:
         self.darkened = 0
         self.accept = accept
         self.shell_ok = shell_ok
+        self.hotkey: tuple[int, ...] = ()
 
     def send_input(self, events: list[tuple[int, bool]]) -> int:
         self.sent.append(events)
@@ -24,7 +25,7 @@ class Fakes:
         return True
 
     def actions(self) -> actions.Actions:
-        return actions.Actions(self.send_input, self.shell_execute, self.screens_off)
+        return actions.Actions(self.hotkey, self.send_input, self.shell_execute, self.screens_off)
 
 
 def chord(*keys: int) -> list[tuple[int, bool]]:
@@ -52,6 +53,14 @@ def test_media_snip_screens() -> None:
     assert deck.perform("back") and deck.perform("skip")
     assert fakes.sent == [chord(0xB3), chord(0x5B, 0x10, 0x53), chord(0xB1), chord(0xB0)]
     assert fakes.darkened == 1
+
+
+def test_the_shortcut_button_sends_what_the_settings_say() -> None:
+    fakes = Fakes()
+    assert not fakes.actions().perform("hotkey")
+    fakes.hotkey = (0x11, 0x10, 0x4D)
+    assert fakes.actions().perform("hotkey")
+    assert fakes.sent == [chord(0x11, 0x10, 0x4D)]
 
 
 def test_unknown_key_does_nothing_and_blocked_input_reports_failure() -> None:

@@ -30,3 +30,12 @@ def test_the_oldest_are_dropped(tmp_path: Path) -> None:
     for n in range(70):
         flags.clear(str(n), "x")
     assert not flags.cleared("0", "x") and flags.cleared("69", "x")
+
+
+def test_an_answer_never_moves_back_to_an_earlier_question(tmp_path: Path) -> None:
+    flags = Flags(tmp_path / "cleared.json")
+    flags.answered("ai:p", 200.0)
+    flags.answered("ai:p", 100.0)
+    flags.answered("ai:p", 0.0)
+    assert flags.is_answered("ai:p", 200.0)
+    assert not flags.is_answered("ai:p", 204.0) and not flags.is_answered("ai:q", 1.0)

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from config import ConfigError, load, parse
+from config import ConfigError, Limits, load, parse
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -31,8 +31,12 @@ listen = 11435
 [pc]
 disks = ["c:", "D"]
 heavy_programs = ["blender.exe"]
+[game]
+graphics_percent = 30
+game_graphics_gb = 10.5
 [board]
 flip = true
+hotkey = "Ctrl + Shift+m"
 """,
         encoding="utf-8-sig",
     )
@@ -40,6 +44,8 @@ flip = true
     (source,) = config.sources
     assert (config.port, config.settle, config.flip) == (9000, 5.0, True)
     assert (source.name, source.listen) == ("Local model", 11435)
+    assert config.limits == Limits(graphics_percent=30.0, game_graphics_gb=10.5)
+    assert config.hotkey == (0x11, 0x10, 0x4D)
     assert config.disks == ("C", "D") and config.heavy == ("blender.exe",)
 
 
@@ -48,6 +54,14 @@ flip = true
     [
         ("[ai]\nprot = 1", "has no setting 'prot'"),
         ("[ai]\nport = 80", "1024 to 65535"),
+        ("[game]\ngraphics_percent = 0", "above 0, up to 100"),
+        ("[game]\ngraphics_percent = nan", "above 0, up to 100"),
+        ("[game]\nfps = 60", "has no setting 'fps'"),
+        ("[board]\nhotkey = 'ctrl+'", "a shortcut such as"),
+        ("[board]\nhotkey = 'shift'", "a shortcut such as"),
+        ("[board]\nhotkey = 'x+ctrl'", "a shortcut such as"),
+        ("[board]\nhotkey = 'ctrl+ctrl+x'", "a shortcut such as"),
+        ("[board]\nhotkey = 7", "a shortcut such as"),
         ("[ai]\nport = true", "1024 to 65535"),
         ("[ai.source]\nid = 'a'", "[[ai.source]]"),
         ("[[ai.source]]\nname = 'x'", "needs an id"),
@@ -64,7 +78,7 @@ flip = true
         ("[pc]\ndisks = 'C'", "list"),
         ("[pc]\ndisks = ['C:/x']", "disks"),
         ("[board]\nflip = 1", "true or false"),
-        ("".join(f"[[ai.source]]\nid = 'a{n}'\n" for n in range(9)), "room for 8"),
+        ("".join(f"[[ai.source]]\nid = 'a{n}'\n" for n in range(17)), "room for 16"),
     ],
 )
 def test_mistakes_are_explained(text: str, words: str) -> None:
@@ -88,3 +102,9 @@ def test_the_example_is_valid_as_it_is_and_with_its_parts_switched_on(tmp_path: 
     assert len(parse(tomllib.loads("\n".join(lines))).sources) > len(
         parse(tomllib.loads(text)).sources
     )
+
+
+def test_the_shortcut_button_can_be_changed_or_switched_off() -> None:
+    assert parse({}).hotkey == (0x5B, 0x44)
+    assert parse({"board": {"hotkey": ""}}).hotkey == ()
+    assert parse({"board": {"hotkey": "f13"}}).hotkey == (0x7C,)

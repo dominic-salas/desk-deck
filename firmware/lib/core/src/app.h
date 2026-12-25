@@ -14,11 +14,13 @@ constexpr uint32_t kAlertGuardMs = 400;
 constexpr int kMaxAlerts = 8;
 constexpr uint32_t kNoteMs = 3000;
 constexpr uint32_t kWarnNoteMs = 6000;
+constexpr uint32_t kLitMs = 90;  // a tapped thing stays lit
 constexpr uint32_t kBounceMs = 300;
 constexpr uint32_t kDarkAfterMs = 30000;  // without the PC: backlight off
 constexpr uint32_t kUpMs = 5000;          // "still here" to the PC
 constexpr uint32_t kAnswerMs = 1500;      // how long a button waits for "did"
 constexpr uint32_t kFlashMs = 900;        // "Sent" on the button
+constexpr uint32_t kPanelMs = 45000;      // the gaming panel closes by itself
 constexpr uint32_t kVolumeEveryMs = 66;
 constexpr uint32_t kVolumeSettleMs = 500;
 constexpr int kHistory = 150;
@@ -32,18 +34,26 @@ constexpr int kRetreat = 12;          // this far back from the furthest point c
 constexpr float kFlickFinger = 240;   // finger px/s that change the page by itself
 constexpr int kTapSlop = 14;          // a finger on a button may wander this far
 constexpr int kTapReach = 24;         // a drag no longer than this that turned no page is still a tap
+constexpr int kPanelPull = 50;        // pulled down this far, the gaming panel closes
 constexpr int kSnap = 10;             // and may miss it by this much
 constexpr int kBarTouchY = 192;       // the bar answers from here down
 constexpr uint32_t kTraceGapMs = 130;  // a touch is over after this long without one
 
-extern const Button kKeys[kButtons];  // the Buttons page, left to right, top to bottom
+// The keys of the Buttons and the Home page, left to right, top to bottom.
+constexpr int kPageKeys = 8;
+extern const Button kKeys[kPageKeys], kHomeKeys[kPageKeys];
 
 // Where things are, shared by drawing and touch.
 namespace geo {
-constexpr int kLanesX = 186, kLanesY = 11, kLaneH = 28;
-constexpr Rect kHero{172, 0, 148, 93};
-constexpr int kStatY = 94, kStatH = 50;
-constexpr Rect kMicBig{8, 151, 149, 43}, kAllBig{163, 151, 149, 43};
+constexpr int kLanesX = 186, kLanesY = 7, kLaneH = 24;
+constexpr int kTopH = 72;  // of Home: the clock and the AIs
+constexpr Rect kHero{172, 0, 148, kTopH};
+constexpr int kStatY = 73, kStatH = 27;
+// The keys of Home, four across and two down.
+constexpr int kHomeKeysY = 101;
+constexpr Rect homeRect(int i) {
+    return {int16_t(6 + i % 4 * 78), int16_t(i < 4 ? 106 : 152), 74, 42};
+}
 constexpr Rect kVolume{8, 8, 60, 184};
 // The keys of the Buttons page: two wide ones, the music row, then the tools.
 constexpr Rect keyRect(int i) {
@@ -54,11 +64,15 @@ constexpr Rect keyRect(int i) {
 constexpr int kTileY = 124, kTileH = 76;
 constexpr int kClearAllH = 35;
 constexpr int kInfoH = 35;
-constexpr int kTopRowH = 88, kRowH = 41, kQuietH = 38;
+constexpr int kTopRowH = 88, kRowH = 41, kQuietH = 36, kLostH = 46;
 constexpr Rect kAlertGo{12, 182, 190, 46}, kAlertLater{212, 182, 96, 46};
-// The bar holds five equal tabs; the strip to their right is the gaming bar's own
-// (a touch there counts as the last tab, and nothing is drawn under it).
-constexpr int kTabW = 60;
+// The gaming panel.
+constexpr Rect kPanelLeft{12, 186, 144, 46}, kPanelRight{164, 186, 144, 46};
+constexpr int kPanelTopH = 44, kPanelCloseX = 268, kPanelResetX = 196;
+constexpr int kUseY = 82, kUseStep = 18, kUseX = 134, kUseW = 174;
+// The bar holds five equal tabs; the strip to their right is the gaming bar's own.
+// A finger is given a little more of it than is drawn.
+constexpr int kTabW = 56, kGameX = kTabW * kPages, kGameTouchX = kGameX - 6;
 constexpr int tabX(int i) { return i * kTabW; }
 constexpr int tabAt(int x) { return x < 0 ? 0 : x >= kTabW * kPages ? kPages - 1 : x / kTabW; }
 }  // namespace geo
@@ -75,7 +89,8 @@ protected:
 };
 
 enum class Hit : uint8_t {
-    None, Hero, Stat, BigMic, BigAll, Row, Key, Volume, Tile, NoteBar, AlertGo, AlertLater, Clear, Info, ClearAll
+    None, Hero, Stat, HomeKey, Row, Key, Volume, Tile, NoteBar, AlertGo, AlertLater, Clear, Info, ClearAll,
+    PanelClose, PanelReset, PanelFine, PanelLag, PanelUndo
 };
 
 struct Target {
@@ -89,14 +104,14 @@ enum class Answer : uint8_t { Waiting, Sent, Failed };
 // One line of the Ai page.
 struct AiItem {
     uint8_t row;  // index into Model::rows
-    int16_t y, h;
-    bool card;  // it needs you, shown large
+    int16_t x, y, w, h;
+    bool card;   // it needs you, shown large
+    bool quiet;  // one of the small ones at the end, two in a line
 };
 
 struct AiList {
     AiItem items[kMaxRows];
     int count;
-    int quietY;  // -1: nothing quiet
     int height;
 };
 
@@ -112,9 +127,15 @@ struct Model {
     Audio audio;
     int total;  // -1 unknown
     int rowCount;
+    char lost[kLostLen + 1];  // why no AI can report
     Session rows[kMaxRows];
     uint32_t rowsAt;  // when they arrived, to count minutes on
     Game game;
+    GameWhy why;
+    bool panel;   // the gaming panel is open
+    bool judged;  // and a verdict was given: verdict says what it changed
+    bool undo;
+    char verdict[kReasonLen + 1];
     int infoCount;
     InfoRow info[kInfoRows];
     Note note;
@@ -131,7 +152,7 @@ struct Model {
     uint32_t local;  // seconds, local time
     int scroll[kPages], overflow[kPages];
     float position;  // pages
-    float alertShown, redShown, noteShown;  // 0..1
+    float alertShown, redShown, noteShown, panelShown;  // 0..1
     float shown[4];                          // eased readings
     uint32_t now;
 };
@@ -185,6 +206,11 @@ private:
     void takeInfo(const Message& m);
     void clearInfo(int row);
     void clearSession(const char* id);
+    void hold(Target target);
+    void refind();
+    void unscroll();
+    void openPanel(uint32_t now);
+    void judge(const char* verdict);
     void down(const TouchInfo& t, uint32_t now);
     void drag(const TouchInfo& t, uint32_t now);
     void up(const TouchInfo& t, uint32_t now);
@@ -195,9 +221,10 @@ private:
     void goTo(Page page);
     void cancelTouch(uint32_t now);
     void unlink();
+    void restart();
     void measure();  // how far each page can scroll
     void addAlert(const Alert& alert, uint32_t now);
-    void removeAlert(int index);
+    void removeAlert(int index, uint32_t now);
     int findAlert(const char* id) const;
     int findDismissed(const char* id) const;
     void dismiss(const char* id);
@@ -228,12 +255,14 @@ private:
     Trace trace_ = {};
     bool caught_ = false, moreSeen_ = false;
     Target held_ = {Hit::None, 0};
-    uint32_t litUntil_ = 0;
+    char heldId_[kLabelLen + 1] = {};  // the AI or the row that held_ points at
+    bool glowing_ = false;  // a tapped thing stays lit for a moment
+    uint32_t litAt_ = 0;
 
     bool dirty_ = true, dark_ = false;
     uint32_t lastPc_ = 0, lastUp_ = 0, lastHistory_ = 0;
     uint32_t cardGoneAt_ = 0u - kBounceMs;
-    uint32_t noteSince_ = 0, alertSince_ = 0, flashSince_ = 0, volumeSent_ = 0, volumeHeld_ = 0;
+    uint32_t noteSince_ = 0, alertSince_ = 0, panelSince_ = 0, panelUsed_ = 0, flashSince_ = 0, volumeSent_ = 0, volumeHeld_ = 0;
     bool holdingVolume_ = false;
     int volumeLast_ = -1;
     uint32_t epoch_ = 0, epochAt_ = 0;

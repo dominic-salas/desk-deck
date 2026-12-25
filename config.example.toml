@@ -9,7 +9,7 @@ port = 8765
 # so an agent that makes many calls gives one "output ready" at the end.
 settle_seconds = 2
 
-# One block for each AI, up to 8. The name is what the board shows, so choose one
+# One block for each AI, up to 16. The name is what the board shows, so choose one
 # that you do not mind others seeing.
 #   id      what programs use to report: letters, digits, - and _
 #   name    shown on the board, up to 24 characters
@@ -42,12 +42,24 @@ listen = 11435
 [pc]
 # Drives on the More page. Empty means every fixed drive.
 disks = []
-# What counts as busy. The block right of the tabs is green while the PC is free, such as
-# for a game, and yellow while one of these works hard, a local model is loaded on the
-# graphics card or the card is busy. It stays grey without an NVIDIA card. Program or Python
-# script names.
+# Your own heavy background work, by program or Python script name. Everything that runs is
+# counted anyway: a name here puts what the program starts under that name, and makes its
+# memory count too. Never list a game.
 heavy_programs = ["blender.exe", "ffmpeg.exe"]
 
+[game]
+# The block right of the tabs is green while a game would run well, and yellow while other
+# programs take more than this. A game itself never makes it yellow. It stays grey without an
+# NVIDIA card. These are starting points: tap the block and say how a game ran, and the
+# limits move from there.
+graphics_percent = 20    # of the graphics card that everything else may use together
+processor_percent = 33   # the same for the processor
+game_graphics_gb = 7     # graphics memory to keep free for a game; about 7 at 1440p
+game_memory_gb = 8       # memory to keep free for a game
+
 [board]
+# What the keyboard button on Home presses: ctrl, shift, alt or win, then one key, such as
+# "ctrl+shift+m". Windows + D shows the desktop. Empty switches the button off.
+hotkey = "win+d"
 # Take out the # to turn the picture upside down, for a stand with the USB plug on the other side.
 #flip = true

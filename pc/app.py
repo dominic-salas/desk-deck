@@ -26,6 +26,7 @@ from paths import CONFIG, DATA
 from pc_info import PcInfo
 from provider import (
     GameProvider,
+    GameReport,
     InfoProvider,
     Session,
     StatusProvider,
@@ -36,8 +37,8 @@ from stats import Stats, StatsReader
 
 log = logging.getLogger("deskdeck.app")
 
-_ORDER = {"need": 0, "fail": 1, "work": 2, "done": 3, "idle": 4}
-_ROWS = 8
+_ORDER = {"need": 0, "wait": 1, "fail": 2, "work": 3, "done": 4, "idle": 5}
+_ROWS = 16
 _INFO_ROWS = 12
 _BOARD_ALERTS = 8  # it acknowledges a ninth but drops it
 _STATS_EVERY = 1.0
@@ -47,6 +48,7 @@ _CLOCK_MOVED = 2.0
 _GAME_EVERY = 1.0  # a provider that has stalled calls nothing back
 _BOARD_DEAF = 0.6  # after a drag the board ignores the volume it is told for 0.5 s
 _GAME_STATES = ("free", "busy", "unknown")
+_VERDICTS = ("fine", "lag", "undo", "reset")
 _HOT, _COOL, _HOT_FOR = 90, 80, 10.0  # CPU degrees C and seconds
 # Information notes by name: icon and the page a tap opens.
 _INFO_NOTES = {
@@ -67,6 +69,7 @@ class Cleared:
 @dataclass(frozen=True)
 class Listed:
     sessions: tuple[Session, ...]
+    lost: str = ""
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,13 @@ class InfoList:
 @dataclass(frozen=True)
 class Game:
     state: str
+    report: GameReport = GameReport()
+
+
+@dataclass(frozen=True)
+class Judged:
+    line: str
+    undo: bool
 
 
 @dataclass(frozen=True)
@@ -91,7 +101,7 @@ class Note:
 
 
 # A name for something that changed, a provider's news, or what it gave when read.
-Event = str | Needed | Cleared | Listed | InfoList | Game | Note
+Event = str | Needed | Cleared | Listed | InfoList | Game | Judged | Note
 
 
 class Runner(Protocol):
@@ -178,12 +188,14 @@ class App:
         self._flip = flip
         self._events = events
         self._clock = clock
+        self._began = wall()
         self._stats_at = 0.0
         self._audio_sent: AudioState | None = None
         # What the last lists said, without the ages that the board counts itself.
         self._ai_sent: object = None
-        self._game_sent: str | None = None
-        self._game_state = "unknown"
+        self._lost = ""  # why no AI can report
+        self._game_sent: Game | None = None
+        self._game_now = Game("unknown")
         self._volume: int | None = None  # the newest one asked for, not yet applied
         self._confirm_at: float | None = None  # when to say the volume again
         self._time_at = 0.0
@@ -275,8 +287,10 @@ class App:
                         self._flags.over(f"info:{label}")
                 self._guard(self._send_info)
             elif isinstance(event, Game):
-                self._game_state = event.state
+                self._game_now = event
                 self._guard(self._send_game)
+            elif isinstance(event, Judged):
+                self._link.send({"t": "fit", "line": text(event.line, 80), "undo": event.undo})
             elif isinstance(event, Note):
                 self._guard(self._note, event)
         if self._link.ready and self._clock() >= self._stats_at:
@@ -341,7 +355,7 @@ class App:
     def _fetch_sessions(self) -> None:
         """Runs on the AI worker."""
         usable = tuple(s for s in self._provider.sessions() if _usable(s))
-        self._events.put(Listed(usable))
+        self._events.put(Listed(usable, text(self._provider.lost(), 60)))
 
     def _fetch_info(self) -> None:
         """Runs on the info worker."""
@@ -354,11 +368,18 @@ class App:
 
     def _fetch_game(self) -> None:
         """Runs on the game worker. A failure must never read as free."""
-        state = "unknown"
+        game = Game("unknown")
         try:
-            state = self._game.state()
+            state, report = self._game.state(), self._game.report()
+            if state in _GAME_STATES:
+                game = Game(state, report)
         finally:
-            self._events.put(Game(state if state in _GAME_STATES else "unknown"))
+            self._events.put(game)
+
+    def _judge(self, verdict: str) -> None:
+        """Runs on the game worker."""
+        self._events.put(Judged(*self._game.judge(verdict)))
+        self._fetch_game()
 
     def run(self, stop: threading.Event) -> None:
         self.start()
@@ -436,9 +457,17 @@ class App:
         self._link.note(note.name, note.line, note.hot, note.icon, note.go, note.warn)
 
     def _send_game(self) -> None:
-        state = self._game_state
-        if state != self._game_sent and self._link.send({"t": "game", "s": state}):
-            self._game_sent = state
+        game = self._game_now
+        if game == self._game_sent:
+            return
+        message: Message = {"t": "game", "s": game.state}
+        if game.report != GameReport():
+            message["why"] = text(game.report.why, 80)
+            message["use"] = list(game.report.use)
+            message["last"] = text(game.report.last, 28)
+            message["tuned"] = game.report.tuned
+        if self._link.send(message):
+            self._game_sent = game
 
     def _update_audio(self) -> None:
         self._audio.sync()
@@ -449,12 +478,14 @@ class App:
 
     def _take_sessions(self, listed: Listed) -> None:
         self._rows = {s.id: s for s in listed.sessions}
+        self._lost = listed.lost
         self._send_sessions()
 
     def _need(self, alert: Session) -> None:
         if not _usable(alert):
             return
-        if self._flags.is_answered(f"ai:{alert.row or alert.id}", alert.asked):
+        before = alert.asked < self._began
+        if before and self._flags.is_answered(f"ai:{alert.row or alert.id}", alert.asked):
             return  # dealt with on the board before a restart
         self._alerts[alert.id] = alert
         self._dismissed.discard(alert.id)
@@ -472,6 +503,7 @@ class App:
 
     def _send_sessions(self) -> None:
         sessions = sorted(self._rows.values(), key=lambda s: _ORDER[s.state])
+        open_rows = {a.row for a in self._alerts.values() if a.id not in self._dismissed}
         shown = [
             (
                 s.id,
@@ -480,11 +512,13 @@ class App:
                 s.since,
                 text(s.icon, 8),
                 s.opens,
-                s.state == "need" and self._flags.is_answered(f"ai:{s.id}", s.asked),
+                s.state == "need"
+                and s.id not in open_rows  # its alert is still open
+                and self._flags.is_answered(f"ai:{s.id}", s.asked),
             )
             for s in sessions[:_ROWS]
         ]
-        said = (len(sessions), shown)
+        said = (len(sessions), shown, self._lost)
         if said == self._ai_sent:
             return
         rows: list[list[Any]] = []
@@ -492,6 +526,8 @@ class App:
             row = [session_id, name, state, self._minutes(since), icon, opens]
             rows.append([*row, 1] if cleared else row)
         message: Message = {"t": "ai", "n": len(sessions), "s": rows}
+        if self._lost:
+            message["lost"] = self._lost
         while rows and not _fits(message):
             rows.pop()
         if self._link.send(message):
@@ -538,6 +574,8 @@ class App:
             self._volume = level  # a drag sends many; the next step applies the newest
             if message.get("end") is True:
                 self._confirm_at = self._clock() + _BOARD_DEAF
+        elif kind == "fit" and (verdict := message.get("v")) in _VERDICTS:
+            self._call(self._heavy, self._judge, verdict)
         elif kind in ("open", "later") and isinstance(session_id, str):
             self._answer(kind, session_id)
 
@@ -548,19 +586,21 @@ class App:
 
     def _answer(self, kind: str, session_id: str) -> None:
         """The id is an alert's, or an AI row's."""
+        dealt = [self._rows.get(session_id)]
         if session_id in self._alerts:
+            dealt = [self._alerts[session_id]]
             self._dismissed.add(session_id)
             self._on_board.discard(session_id)  # the board closed it itself
             self._link.dismiss(session_id)
         else:
             for alert_id, alert in self._alerts.items():
                 if alert.row == session_id:
+                    dealt.append(alert)  # it can be ahead of its AI's row
                     self._dismissed.add(alert_id)
                     self._take_off(alert_id)  # the board still holds this one
-        # An alert can be answered before its project's row says so.
-        asked = self._alerts.get(session_id) or self._rows.get(session_id)
-        if asked and asked.state == "need":
-            self._flags.answered(f"ai:{asked.row or asked.id}", asked.asked)
+        for asked in dealt:
+            if asked and asked.state == "need":
+                self._flags.answered(f"ai:{asked.row or asked.id}", asked.asked)
         self._ai_sent = None  # said again even if nothing changed: the board waits for it
         self._guard(self._send_sessions)
         self._guard(self._fill_board)
@@ -686,12 +726,12 @@ def main(arguments: list[str]) -> None:
         link,
         backend,
         audio,
-        Actions(),
+        Actions(config.hotkey),
         StatsReader(),
         status,
         events,
         info=PcInfo(config.disks),
-        game=GameReady(config.heavy),
+        game=GameReady(data_folder(), config.heavy, config.limits),
         trace=data_folder() / "touch.jsonl" if "--trace" in arguments else None,
         flip=config.flip,
     )

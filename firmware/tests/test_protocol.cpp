@@ -118,9 +118,9 @@ TEST(alert_and_clear_need_id) {
 
 TEST(encodes_board_messages) {
     char b[128];
-    encodeHello(b, sizeof b, "0.1.0", "ili9341");
-    CHECK_STR(b, "{\"t\":\"hello\",\"v\":1,\"fw\":\"0.1.0\",\"panel\":\"ili9341\"}");
-    const char* keys[] = {"mic", "all", "task", "play", "snip", "screens", "back", "skip"};
+    encodeHello(b, sizeof b, "0.2.0", "ili9341");
+    CHECK_STR(b, "{\"t\":\"hello\",\"v\":1,\"fw\":\"0.2.0\",\"panel\":\"ili9341\"}");
+    const char* keys[] = {"mic", "all", "task", "play", "snip", "screens", "back", "skip", "hotkey"};
     for (int i = 0; i < kButtons; ++i) {
         encodeButton(b, sizeof b, Button(i));
         CHECK(std::string(b) == std::string("{\"t\":\"btn\",\"k\":\"") + keys[i] + "\"}");
@@ -167,13 +167,26 @@ TEST(info_rows_take_an_optional_icon_key) {
     CHECK(m.info[4].icon == InfoIcon::None);
 }
 
+TEST(parses_a_long_list_and_why_no_ai_can_report) {
+    Message m;
+    std::string rows;
+    for (int i = 0; i < 18; ++i)
+        rows += (i ? ",[\"" : "[\"") + std::to_string(40000000u + i) + "\",\"An AI name of twenty-four\",\"wait\",123,null,\"ai\"]";
+    CHECK(rows.size() > 1024);
+    CHECK(parse("{\"t\":\"ai\",\"n\":18,\"lost\":\"Port 8765 is taken\",\"s\":[" + rows + "]}", m));
+    CHECK(m.count == kMaxRows && m.total == 18);
+    CHECK(m.rows[15].state == State::Wait && m.rows[15].minutes == 123);
+    CHECK_STR(m.lost, "Port 8765 is taken");
+    CHECK(parse("{\"t\":\"ai\",\"n\":0,\"s\":[]}", m) && !m.lost[0]);
+}
+
 TEST(parses_what_the_pages_add) {
     Message m;
     CHECK(parse("{\"t\":\"ai\",\"n\":9,\"s\":[[\"a\",\"A\",\"need\",4,\"model\",true],"
                 "[\"b\",\"B\",\"work\",null,\"some words\"],[\"c\",\"C\",\"idle\"],"
                 "[\"d\",\"D\",\"done\"],[\"e\",\"E\",\"fail\"],[\"f\",\"F\",\"work\"],"
                 "[\"g\",\"G\",\"work\"],[\"h\",\"H\",\"work\"],[\"i\",\"I\",\"work\"]]}", m));
-    CHECK(m.count == 8 && m.rows[0].minutes == 4 && m.rows[1].minutes == -1);
+    CHECK(m.count == 9 && m.rows[0].minutes == 4 && m.rows[1].minutes == -1);
     CHECK(m.rows[0].icon == InfoIcon::Model && m.rows[0].opens);
     CHECK(m.rows[1].icon == InfoIcon::None && !m.rows[1].opens);
     CHECK(parse("{\"t\":\"alert\",\"id\":\"a\",\"name\":\"A\",\"opens\":true}", m) && m.alert.opens);

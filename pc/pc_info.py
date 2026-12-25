@@ -9,7 +9,7 @@ from typing import Any
 
 import psutil
 
-from game_ready import ollama_models
+from ollama import ollama_models
 from provider import StubInfo
 from stats import Gpu, read_gpus
 

@@ -28,7 +28,8 @@ Windows: sound, load, disks, buttons ---------+
 | `pc_info.py` | The rows of the More page |
 | `stats.py`, `audio.py`, `actions.py` | Load and temperature, mute and volume, the buttons |
 | `flags.py` | Which flags you have cleared, also after a restart |
-| `game_ready.py` | The free or busy block right of the tabs |
+| `game_ready.py` | The block right of the tabs: adds up what everything but the game uses, holds it against `[game]` in `config.toml`, and learns from verdicts |
+| `ollama.py` | Counts the models that a local Ollama has loaded |
 | `config.py` | Reads and checks `config.toml` |
 
 | Board file (`firmware/`) | What it does |
@@ -64,9 +65,9 @@ Single parts: in `pc`, `.venv\Scripts\python -m pytest tests\test_app.py`, `.ven
 
 **What a button does.** Change its `case` in `Actions.perform()`, `pc/actions.py`. Its words and icon are in `Ui::buttons()`, `ui.cpp`.
 
-**A new button.** Add it to `Button` and `kButtons` in `model.h` and to `kButtonKeys` in `protocol.cpp`. Its place is its position in `kKeys` (`app.cpp`) and `geo::keyRect()` (`app.h`); its words and icon are in `Ui::buttons()`, in the same order as `kKeys`, and so is its name in `nameOf()`. Handle its key in `actions.py` and list it in `PROTOCOL.md`. The page is full at eight, so replacing one is much easier.
+**A new button.** Add it to `Button` and `kButtons` in `model.h` and to `kButtonKeys` in `protocol.cpp`. Its place is its position in `kKeys` or, on Home, `kHomeKeys` (`app.cpp`) and in `geo::keyRect()` or `homeRect()` (`app.h`); its words and icon are in `Ui::buttons()`, in the same order as `kKeys`, and so is its name in `nameOf()`. Handle its key in `actions.py` and list it in `PROTOCOL.md`. Both pages are full at eight, so replacing one is much easier.
 
-**A new page.** Add it to `Page` and `kPages` in `model.h`, its key to `pageOf()` in `protocol.cpp`, a draw function and a tab name and icon in `ui.cpp`, and its height and taps in `app.cpp`. Five tabs of `kTabW` pixels leave 20 for the block, so make `kTabW` 50 for six, or replace a page. If it needs data, add a message in `PROTOCOL.md`, `protocol.cpp`, `app.cpp` and `pc/app.py`.
+**A new page.** Add it to `Page` and `kPages` in `model.h`, its key to `pageOf()` in `protocol.cpp`, a draw function and a tab name and icon in `ui.cpp`, and its height and taps in `app.cpp`. Five tabs of `kTabW` pixels leave 40 for the block, so make `kTabW` 48 for six, or replace a page. If it needs data, add a message in `PROTOCOL.md`, `protocol.cpp`, `app.cpp` and `pc/app.py`.
 
 **An icon.** Add a path on a 24 by 24 grid to `ICONS` in `tools/gen_assets.py`. For one the PC can name, also add it to `InfoIcon` and `kInfoIconKeys` in `model.h`, `infoIcon()` in `ui.cpp` and `ICONS` in `pc/config.py`, in the same order.
 
@@ -74,14 +75,15 @@ Single parts: in `pc`, `.venv\Scripts\python -m pytest tests\test_app.py`, `.ven
 
 ## Where it stands
 
-Version 0.1.0, December 2026. Everything in the README is built.
+Version 0.2.0, December 2026. Everything in the README is built.
 
 **Tested**
 
-- The board's code runs on the PC: 108 tests with simulated touches and messages, and a picture of every screen, each one looked at.
+- The board's code runs on the PC: 123 tests with simulated touches and messages, and a picture of every screen, each one looked at.
 - The PC program: tests for every part, and one that runs the whole program against a pretend board with a real AI input and a pretend LLM server.
 - Both board programs, `E32R28T` and `CYD`, build.
 - Graphics memory and temperature were read from a real NVIDIA card.
+- The gaming rule ran on a real Windows 11 PC with an NVIDIA card, and turned yellow while a build used the processor.
 
 **Not tested**
 
@@ -90,6 +92,7 @@ Version 0.1.0, December 2026. Everything in the README is built.
 - `outbox.h`, which sends the board's messages slowly enough that the USB chip loses none, has only been built here.
 - Ollama, LM Studio, llama.cpp and Claude Code have not been connected for real; the tests imitate their traffic.
 - `.\deck flash`, `start` and `remove` have not been run from a fresh download, and nothing has been tried on Windows 10.
+- The limits in `[game]` are estimates. Nobody has played a game against them yet; the verdicts are there to correct them.
 - Games with Vanguard, Ricochet or other strict anti-cheat. The code gives them no reason to complain, but nobody has tried.
 - PCs without an NVIDIA card: the readings should show `--` and the block should stay grey.
 

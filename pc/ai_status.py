@@ -24,6 +24,7 @@ STATES = {
     "working": "work",
     "ready": "done",
     "needs_you": "need",
+    "waiting": "wait",
     "stopped": "fail",
     "idle": "idle",
 }
@@ -55,6 +56,7 @@ class AiStatus:
         self._browse = browse
         self._lock = threading.RLock()
         self._server: _Server | None = None
+        self._lost = ""
 
     @property
     def port(self) -> int:
@@ -66,7 +68,11 @@ class AiStatus:
             self._server = _Server((_ADDRESS, self._port), _Handler)
         except OSError:
             log.error("port %s is taken: no AI can report", self._port)
+            self._lost = f"Port {self._port} is taken, so no AI can report."
+            if self.on_change:
+                self.on_change()
             return
+        self._lost = ""
         self._server.status = self
         threading.Thread(target=self._server.serve_forever, name="ai-inbox", daemon=True).start()
 
@@ -126,6 +132,9 @@ class AiStatus:
                 )
                 for source in self._sources.values()
             ]
+
+    def lost(self) -> str:
+        return self._lost
 
     def open_session(self, session_id: str) -> None:
         """A tap on a row or an alert: open its page, if it has one. What has ended is then seen."""

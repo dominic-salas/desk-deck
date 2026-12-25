@@ -51,12 +51,22 @@ void App::unlink() {
     if (mode_ != Mode::Volume) m_.volume = -1;
     m_.total = -1;
     m_.rowCount = 0;
-    m_.game = Game::Unknown;
+    m_.lost[0] = '\0';
     m_.infoCount = 0;
     m_.clearAll = false;
     for (bool& q : m_.quiet) q = false;
     m_.noteShown = 0;
     m_.note.name[0] = '\0';
+    restart();
+}
+
+// What the PC says again after it has started, and what it has then forgotten.
+void App::restart() {
+    m_.game = Game::Unknown;
+    m_.why = {};
+    for (int16_t& u : m_.why.use) u = -1;
+    m_.panel = m_.judged = m_.undo = false;
+    refind();
     changed();
 }
 
@@ -74,8 +84,10 @@ void App::onLine(const char* line, size_t length, uint32_t now) {
             m_.audio = {-1, -1, -1};
             m_.total = -1;
             m_.rowCount = 0;
+            if (alertCount_) cancelTouch(now);
             alertCount_ = 0;
             m_.alerting = false;
+            restart();
             char reply[96];
             encodeHello(reply, sizeof reply, fw_, panel_);
             out_.send(reply);
@@ -102,17 +114,19 @@ void App::onLine(const char* line, size_t length, uint32_t now) {
             m_.total = m.total;
             m_.rowCount = m.count;
             memcpy(m_.rows, m.rows, sizeof m_.rows);
+            memcpy(m_.lost, m.lost, sizeof m_.lost);
             m_.rowsAt = now;
             for (int i = 0; i < m_.rowCount; ++i)
                 if (m_.rows[i].state != State::Need) forget(m_.rows[i].id);
+            refind();
             break;
         case MsgType::Alert:
             addAlert(m.alert, now);
             break;
         case MsgType::Clear: {
             int i = findAlert(m.alert.id);
-            if (i == 0) cancelTouch(now);  // a press on it must not answer the next one
-            if (i >= 0) removeAlert(i);
+            if (i == 0) cancelTouch(now);  // the finger was on this one, not on the next
+            if (i >= 0) removeAlert(i, now);
             forget(m.alert.id);
             break;
         }
@@ -125,6 +139,7 @@ void App::onLine(const char* line, size_t length, uint32_t now) {
             break;
         case MsgType::Info:
             takeInfo(m);
+            refind();
             break;
         case MsgType::Note: {
             // never over an alert or the calibration screen, and an ordinary
@@ -146,6 +161,13 @@ void App::onLine(const char* line, size_t length, uint32_t now) {
             break;
         case MsgType::Game:
             m_.game = m.game;
+            m_.why = m.why;
+            break;
+        case MsgType::Fit:
+            if (!m_.panel) break;
+            m_.judged = true;
+            m_.undo = m.on;
+            memcpy(m_.verdict, m.why.reason, sizeof m_.verdict);
             break;
         case MsgType::Did:
             if (m_.flashing && m_.flashKey == m.key && m_.answer == Answer::Waiting) {
@@ -169,6 +191,7 @@ void App::addAlert(const Alert& alert, uint32_t now) {
                 cancelTouch(now);
                 alertSince_ = now;
                 m_.alerting = true;
+                m_.panel = false;
                 m_.note.name[0] = '\0';
             }
             led_.since = now;  // a new one starts the urgent flashing again
@@ -179,13 +202,13 @@ void App::addAlert(const Alert& alert, uint32_t now) {
     reply("ack", alert.id);
 }
 
-void App::removeAlert(int index) {
+void App::removeAlert(int index, uint32_t now) {
     for (int i = index; i + 1 < alertCount_; ++i) alerts_[i] = alerts_[i + 1];
     --alertCount_;
     m_.alerting = alertCount_ > 0;
     if (alertCount_ && index == 0) {
         m_.alert = alerts_[0];
-        alertSince_ = m_.now;
+        alertSince_ = now;
     }
     changed();
 }
@@ -293,6 +316,49 @@ void App::clearInfo(int row) {
 void App::clearSession(const char* id) {
     for (int i = 0; i < m_.rowCount; ++i)
         if (m_.rows[i].state == State::Need && !strcmp(m_.rows[i].id, id)) m_.rows[i].cleared = true;
+    measure();  // a card became a row
+}
+
+// What the finger is on, and which AI or row of More that is.
+void App::hold(Target target) {
+    held_ = target;
+    const char* id = "";
+    if (target.kind == Hit::Row || target.kind == Hit::Clear) id = m_.rows[target.index].id;
+    if (target.kind == Hit::Info) id = m_.info[target.index].label;
+    snprintf(heldId_, sizeof heldId_, "%s", id);
+}
+
+// A new list came in under a finger: the press stays with the AI it began on.
+void App::refind() {
+    bool row = held_.kind == Hit::Row || held_.kind == Hit::Clear;
+    if (!row && held_.kind != Hit::Info) return;
+    int found = -1, count = row ? m_.rowCount : m_.infoCount;
+    for (int i = 0; i < count && found < 0; ++i)
+        if (!strcmp(heldId_, row ? m_.rows[i].id : m_.info[i].label)) found = i;
+    bool lit = m_.pressed == held_;
+    held_ = found < 0 ? Target{Hit::None, 0} : Target{held_.kind, uint8_t(found)};
+    if (lit) m_.pressed = held_;
+    if (found < 0 && mode_ == Mode::Press) mode_ = Mode::None;
+}
+
+// Back to where the list was when the finger took it, as far as it still reaches.
+void App::unscroll() {
+    int page = pager_.page();
+    m_.scroll[page] = scrollFrom_ > m_.overflow[page] ? m_.overflow[page] : scrollFrom_;
+}
+
+void App::openPanel(uint32_t now) {
+    if (!m_.connected) return;
+    m_.panel = true;
+    m_.judged = m_.undo = false;
+    panelSince_ = panelUsed_ = now;
+}
+
+void App::judge(const char* verdict) {
+    if (!m_.connected) return;
+    char line[32];
+    encodeFit(line, sizeof line, verdict);
+    out_.send(line);
 }
 
 int App::newestNeed() const {
@@ -308,17 +374,17 @@ int App::newestNeed() const {
 
 AiList App::aiList() const {
     AiList list{};
-    list.quietY = -1;
     int y = -m_.scroll[int(Page::Ai)];
     const int first = y;
+    if (m_.lost[0]) y += geo::kLostH;
     auto add = [&](int row) {
         AiItem& item = list.items[list.count++];
         bool card = m_.rows[row].state == State::Need && !m_.rows[row].cleared;
-        item = {uint8_t(row), int16_t(y), int16_t(card ? geo::kTopRowH : geo::kRowH), card};
+        item = {uint8_t(row), 0, int16_t(y), kScreenW, int16_t(card ? geo::kTopRowH : geo::kRowH), card, false};
         y += item.h;
     };
-    // What needs you newest first, then stopped, ready and working. One that was
-    // dealt with takes a quiet row below them.
+    // What needs you newest first, then what else waits, stopped, ready and working. One
+    // that was dealt with takes one grey row below them, then come the quiet ones.
     bool used[kMaxRows] = {};
     for (;;) {
         int best = -1;
@@ -330,17 +396,20 @@ AiList App::aiList() const {
         used[best] = true;
         add(best);
     }
-    for (State s : {State::Fail, State::Done, State::Work})
+    for (State s : {State::Wait, State::Fail, State::Done, State::Work})
         for (int i = 0; i < m_.rowCount; ++i)
             if (m_.rows[i].state == s) add(i);
     for (int i = 0; i < m_.rowCount; ++i)
         if (m_.rows[i].state == State::Need && m_.rows[i].cleared) add(i);
-    for (int i = 0; i < m_.rowCount; ++i)
-        if (m_.rows[i].state == State::Idle) {
-            list.quietY = y;
-            y += geo::kQuietH;
-            break;
-        }
+    int half = 0;
+    for (int i = 0; i < m_.rowCount; ++i) {
+        if (m_.rows[i].state != State::Idle) continue;
+        list.items[list.count++] = {uint8_t(i), int16_t(half ? kScreenW / 2 : 0), int16_t(y),
+                                    kScreenW / 2, geo::kQuietH, false, true};
+        if (half) y += geo::kQuietH;
+        half ^= 1;
+    }
+    if (half) y += geo::kQuietH;
     list.height = y - first;
     return list;
 }
@@ -371,6 +440,7 @@ Target App::hit(int x, int y, int page) const {
 
 Target App::exact(int x, int y, int page) const {
     const Target none{Hit::None, 0};
+    if (x < 0 || x >= kScreenW || y < 0 || y >= kScreenH) return none;  // nor what is scrolled away
     if (m_.alerting || m_.alertShown > 0.05f) {  // nothing under an alert answers
         if (!m_.alerting) return none;
         if (inside(x, y, 6, 174, 200, 66)) return {Hit::AlertGo, 0};
@@ -378,20 +448,31 @@ Target App::exact(int x, int y, int page) const {
         return none;
     }
     if (m_.note.name[0] && y < 52) return {Hit::NoteBar, 0};
+    if (m_.panel || m_.panelShown > 0.05f) {
+        if (!m_.panel) return none;
+        if (y < geo::kPanelTopH && x >= geo::kPanelCloseX) return {Hit::PanelClose, 0};
+        if (y < geo::kPanelTopH && x >= geo::kPanelResetX && m_.why.tuned && !m_.judged)
+            return {Hit::PanelReset, 0};
+        if (y < geo::kPanelLeft.y - 8) return none;
+        bool left = x < kScreenW / 2;
+        if (!m_.judged) return {left ? Hit::PanelFine : Hit::PanelLag, 0};
+        if (!left) return {Hit::PanelClose, 1};
+        return m_.undo ? Target{Hit::PanelUndo, 0} : none;
+    }
     if (y >= kBodyH) return none;  // the bar acts on touch down
     if (page < 0 && !pager_.settled()) return none;  // moving pages are caught, not pressed
     switch (Page(page < 0 ? pager_.page() : page)) {
         case Page::Home:
             if (inside(x, y, geo::kHero)) return {Hit::Hero, 0};
             if (y >= geo::kStatY && y < geo::kStatY + geo::kStatH) return {Hit::Stat, uint8_t(x / 80)};
-            if (inside(x, y, geo::kMicBig.x, 148, geo::kMicBig.w, 49)) return {Hit::BigMic, 0};
-            if (inside(x, y, geo::kAllBig.x, 148, geo::kAllBig.w, 49)) return {Hit::BigAll, 0};
+            if (y >= geo::kHomeKeysY)
+                return {Hit::HomeKey, uint8_t(x / 80 + (y < geo::homeRect(4).y - 2 ? 0 : 4))};
             break;
         case Page::Ai: {
             AiList list = aiList();
             for (int i = 0; i < list.count; ++i) {
                 const AiItem& item = list.items[i];
-                if (y < item.y || y >= item.y + item.h) continue;
+                if (y < item.y || y >= item.y + item.h || x < item.x || x >= item.x + item.w) continue;
                 if (item.card && x >= 232 && y < item.y + 52)
                     return {Hit::Clear, item.row};
                 return {Hit::Row, item.row};
@@ -400,7 +481,7 @@ Target App::exact(int x, int y, int page) const {
         }
         case Page::Buttons:
             if (x < 74) return {Hit::Volume, 0};
-            for (int i = 0; i < kButtons; ++i) {
+            for (int i = 0; i < kPageKeys; ++i) {
                 Rect r = geo::keyRect(i);
                 if (inside(x, y, r.x - 1, r.y - 3, r.w + 4, r.h + 6)) return {Hit::Key, uint8_t(i)};
             }
@@ -425,9 +506,10 @@ Target App::exact(int x, int y, int page) const {
     return none;
 }
 
-// The keys of the Buttons page, left to right, top to bottom.
-const Button kKeys[kButtons] = {Button::Mic,  Button::All,  Button::Back, Button::Play,
-                                Button::Skip, Button::Task, Button::Snip, Button::Screens};
+const Button kKeys[kPageKeys] = {Button::Mic,  Button::All,  Button::Back, Button::Play,
+                                 Button::Skip, Button::Task, Button::Snip, Button::Screens};
+const Button kHomeKeys[kPageKeys] = {Button::Hotkey, Button::Mic,  Button::All,  Button::Screens,
+                                     Button::Back,   Button::Play, Button::Skip, Button::Task};
 
 void App::touch(bool isDown, Point at, int z, uint32_t now) {
     m_.now = now;
@@ -486,21 +568,25 @@ void App::record(bool isDown, Point at, int z, uint32_t now) {
 }
 
 static const char* nameOf(Target target) {
-    static const char* const keys[kButtons] = {"mic",  "all",  "back", "play",
-                                                "skip", "task", "snip", "screens"};
+    static const char* const keys[kButtons] = {"mic",     "all",  "task", "play",   "snip",
+                                                "screens", "back", "skip", "hotkey"};
     switch (target.kind) {
         case Hit::Hero: return "hero";
         case Hit::Stat: return "stat";
-        case Hit::BigMic: return "mic";
-        case Hit::BigAll: return "all";
+        case Hit::HomeKey: return keys[int(kHomeKeys[target.index])];
         case Hit::Row: return "row";
-        case Hit::Key: return keys[target.index];
+        case Hit::Key: return keys[int(kKeys[target.index])];
         case Hit::Volume: return "volume";
         case Hit::Tile: return "tile";
         case Hit::NoteBar: return "note";
         case Hit::Clear:
         case Hit::Info: return "clear";
         case Hit::ClearAll: return "clearall";
+        case Hit::PanelClose: return "close";
+        case Hit::PanelReset: return "reset";
+        case Hit::PanelFine: return "fine";
+        case Hit::PanelLag: return "lag";
+        case Hit::PanelUndo: return "undo";
         case Hit::AlertGo: return "open";
         case Hit::AlertLater: return "later";
         case Hit::None: break;
@@ -513,18 +599,27 @@ void App::down(const TouchInfo& t, uint32_t now) {
     caught_ = false;
     wander_ = 0;
     way_ = away_ = 0;
-    home_ = int(lroundf(pager_.position() / Pager::kWidth));
+    int at = int(lroundf(pager_.position() / Pager::kWidth));  // past an end while it gives
+    home_ = at < 0 ? 0 : at > kPages - 1 ? kPages - 1 : at;
     held_ = {Hit::None, 0};
-    slid_ = false;
+    slid_ = glowing_ = false;
+    m_.pressed = {Hit::None, 0};
     mode_ = Mode::None;
     changed();
-    if (!m_.alerting && m_.alertShown <= 0.05f && t.y >= kBarTouchY) {
-        mode_ = Mode::Bar;
+    bool covered = m_.panel || m_.panelShown > 0.05f;
+    if (covered) panelUsed_ = now;
+    if (!m_.alerting && m_.alertShown <= 0.05f && !covered && t.y >= kBarTouchY) {
         trace_.kind = "bar";
+        if (t.x >= geo::kGameTouchX) {
+            trace_.hit = "game";
+            openPanel(now);
+            return;
+        }
+        mode_ = Mode::Bar;
         goTo(Page(geo::tabAt(t.x)));
         return;
     }
-    if (!pager_.settled() && !m_.alerting) {
+    if (!pager_.settled() && !m_.alerting && m_.alertShown <= 0.05f && !covered) {
         pager_.grab();
         caught_ = true;
         swipeFrom_ = t.x;
@@ -532,8 +627,10 @@ void App::down(const TouchInfo& t, uint32_t now) {
         trace_.kind = "swipe";
         return;
     }
-    // signed: a touch from just before the alert may be handled after it
-    if (m_.alerting && int32_t(now - alertSince_) < int32_t(kAlertGuardMs)) return;
+    // the touch can carry an earlier time than what has just opened
+    auto justOpened = [&](uint32_t since) { return now - since + kAlertGuardMs < 2 * kAlertGuardMs; };
+    if (m_.alerting && justOpened(alertSince_)) return;
+    if (m_.panel && justOpened(panelSince_)) return;
     Target target = hit(t.x, t.y);
     trace_.hit = nameOf(target);
     if (target.kind == Hit::Volume) {
@@ -542,8 +639,8 @@ void App::down(const TouchInfo& t, uint32_t now) {
         setVolume(t.y, now);
     } else if (target.kind != Hit::None) {
         mode_ = Mode::Press;
-        held_ = m_.pressed = target;
-        litUntil_ = 0;
+        hold(target);
+        m_.pressed = target;
     }
 }
 
@@ -552,7 +649,7 @@ void App::down(const TouchInfo& t, uint32_t now) {
 void App::gesture(const TouchInfo& t) {
     slid_ = slid_ || mode_ == Mode::Press;
     m_.pressed = {Hit::None, 0};
-    if (m_.alerting || m_.alertShown > 0.05f) {
+    if (m_.alerting || m_.alertShown > 0.05f || m_.panel || m_.panelShown > 0.05f) {
         mode_ = Mode::None;
     } else if (t.axis == Axis::Sideways) {
         mode_ = Mode::Swipe;
@@ -583,7 +680,7 @@ void App::drag(const TouchInfo& t, uint32_t now) {
         pager_.turn(home_, 0);  // it was a list after all
         gesture(t);
     } else if (mode_ == Mode::Scroll && t.axis == Axis::Sideways) {
-        m_.scroll[pager_.page()] = scrollFrom_;
+        unscroll();
         gesture(t);
     }
 
@@ -635,20 +732,21 @@ void App::up(const TouchInfo& t, uint32_t now) {
         sendVolume(true, now);
     } else if (mode_ == Mode::Press && hit(start_.x, start_.y) == held_) {
         trace_.kind = "tap";
-        litUntil_ = now + 90;
+        glowing_ = true, litAt_ = now;
         act(held_, now);
     }
     // The finger slid while it pressed: too little to be a swipe or a scroll.
     if (slid_ && !turned && wander_ <= kTapReach) {
-        if (mode_ == Mode::Scroll) m_.scroll[pager_.page()] = scrollFrom_;
-        // what was pressed must still be there
-        if (!(hit(start_.x, start_.y, home_) == held_)) held_ = {Hit::None, 0};
-        trace_.kind = "tap";
-        m_.pressed = held_;
-        litUntil_ = now + 90;
-        act(held_, now);
+        if (mode_ == Mode::Scroll) unscroll();
+        if (held_.kind != Hit::None && hit(start_.x, start_.y, home_) == held_) {  // what was pressed is still there
+            trace_.kind = "tap";
+            m_.pressed = held_;
+            glowing_ = true, litAt_ = now;
+            act(held_, now);
+        }
     }
-    if (litUntil_ == 0) m_.pressed = {Hit::None, 0};
+    if (m_.panel && mode_ == Mode::None && t.y - start_.y > kPanelPull) m_.panel = false;
+    if (!glowing_) m_.pressed = {Hit::None, 0};
     mode_ = Mode::None;
 }
 
@@ -656,7 +754,7 @@ void App::cancelTouch(uint32_t now) {
     tracker_.cancel();
     if (mode_ == Mode::Swipe) pager_.turn(home_, 0);
     if (mode_ == Mode::Volume) sendVolume(true, now);
-    slid_ = false;
+    slid_ = glowing_ = false;
     mode_ = Mode::None;
     m_.pressed = {Hit::None, 0};
 }
@@ -669,7 +767,11 @@ void App::setVolume(int y, uint32_t now) {
 }
 
 void App::sendVolume(bool end, uint32_t now) {
-    if (m_.volume < 0) return;
+    if (m_.volume < 0) {  // given back before the PC ever said it
+        holdingVolume_ = false;
+        volumeLast_ = -1;
+        return;
+    }
     if (!end && (now - volumeSent_ < kVolumeEveryMs || m_.volume == volumeLast_)) return;
     volumeSent_ = volumeHeld_ = now;
     volumeLast_ = end ? -1 : m_.volume;
@@ -727,11 +829,23 @@ void App::act(Target target, uint32_t now) {
         case Hit::ClearAll:
             for (int i = 0; i < m_.infoCount; ++i) clearInfo(m_.infoOrder[i]);
             break;
-        case Hit::BigMic:
-            press(Button::Mic, now);
+        case Hit::HomeKey:
+            press(kHomeKeys[target.index], now);
             break;
-        case Hit::BigAll:
-            press(Button::All, now);
+        case Hit::PanelClose:
+            m_.panel = false;
+            break;
+        case Hit::PanelReset:
+            judge("reset");
+            break;
+        case Hit::PanelFine:
+            judge("fine");
+            break;
+        case Hit::PanelLag:
+            judge("lag");
+            break;
+        case Hit::PanelUndo:
+            judge("undo");
             break;
         case Hit::Key:
             press(kKeys[target.index], now);
@@ -757,6 +871,7 @@ void App::act(Target target, uint32_t now) {
             }
             break;
         case Hit::NoteBar:
+            if (m_.note.go != Page::None) m_.panel = false;
             goTo(m_.note.go);
             m_.note.name[0] = '\0';
             break;
@@ -766,7 +881,7 @@ void App::act(Target target, uint32_t now) {
                 reply(target.kind == Hit::AlertGo ? "open" : "later", alerts_[0].id);
                 clearSession(alerts_[0].id);
                 dismiss(alerts_[0].id);
-                removeAlert(0);
+                removeAlert(0, now);
             }
             break;
         case Hit::Volume:
@@ -784,7 +899,11 @@ void App::tick(uint32_t now) {
         sendBare("up");
     }
     if (m_.connected && now - lastPc_ >= kLinkTimeoutMs) unlink(), measure();
-    if (!m_.connected && now - lastPc_ >= kDarkAfterMs) dark_ = true;
+    if (!dark_ && !m_.connected && now - lastPc_ >= kDarkAfterMs) {
+        dark_ = true;
+        cancelTouch(now);
+    }
+    if (m_.panel && now - panelUsed_ >= kPanelMs) m_.panel = false, changed();
     if (now - lastHistory_ >= kHistoryMs) {
         lastHistory_ = now;
         for (int i = 0; i < 4; ++i) {
@@ -816,8 +935,8 @@ void App::tick(uint32_t now) {
         if (m_.audio.volume >= 0) m_.volume = m_.audio.volume;
         changed();
     }
-    if (litUntil_ && now >= litUntil_) {
-        litUntil_ = 0;
+    if (glowing_ && now - litAt_ >= kLitMs) {
+        glowing_ = false;
         if (mode_ == Mode::None) m_.pressed = {Hit::None, 0};
         changed();
     }
@@ -852,14 +971,15 @@ void App::render(Compositor& screen, uint32_t now) {
     bool needs = newestNeed() >= 0;
     glide(m_.redShown, needs ? 1 : 0, 11);
     glide(m_.noteShown, m_.note.name[0] ? 1 : 0, 14);
-    if (m_.alerting) {  // opens at an even speed, closes quickly
-        float next = m_.alertShown + seconds / 0.32f;
+    auto open = [&](float& v, bool on) {  // at an even speed, and closes quickly
+        if (!on) return glide(v, 0, 14);
+        float next = v + seconds / 0.32f;
         next = next > 1 ? 1 : next;
-        moving |= next != m_.alertShown;
-        m_.alertShown = next;
-    } else {
-        glide(m_.alertShown, 0, 14);
-    }
+        moving |= next != v;
+        v = next;
+    };
+    open(m_.alertShown, m_.alerting);
+    open(m_.panelShown, m_.panel);
     for (int i = 0; i < 4; ++i) {
         float v = readingOf(m_.stats, i) < 0 ? 0 : tween_[i].value(now);
         moving |= v != m_.shown[i];

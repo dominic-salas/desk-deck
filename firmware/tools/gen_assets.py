@@ -31,6 +31,8 @@ CHARS = [chr(c) for c in range(32, 127)] + ["\u00b0"]
 
 MIC = "M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"
 SPEAKER = "M3 9v6h4l5 4V5L7 9z"
+HEADPHONES = "M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H4zM17 14h3v6h-3z"
+CROSS = "M6 6l12 12M18 6L6 18"
 SLASH = "M3 3l18 18"
 CIRCLE = "M3 12a9 9 0 0 1 18 0a9 9 0 0 1-18 0"
 
@@ -47,12 +49,16 @@ ICONS = {
     "MicOff": (MIC, "slash", (26, 32)),
     "All": (SPEAKER + "M15.5 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12", "", (26, 32)),
     "AllOff": (SPEAKER + "M15.5 9a4 4 0 0 1 0 6", "slash", (26, 32)),
+    "Deaf": (HEADPHONES, "", (26, 32)),
+    "DeafOff": (HEADPHONES + "M9.8 13.6l4.4 4.4M14.2 13.6l-4.4 4.4", "", (26, 32)),
+    "Hotkey": ("M2 6h20v12H2zM6 10h1M10 10h1M14 10h1M17.5 10h1M7 14h10", "", (32,)),
+    "Cross": (CROSS, "", (24, 32)),
     "Task": ("M3 3v18h18M7 16v-4M12 16V7M17 16v-6", "", (32,)),
     "Play": ("M4 5v14l9-7zM16 5v14M20 5v14", "", (32,)),
     "Back": ("M19 5v14l-11-7zM5 5v14", "", (32,)),
     "Skip": ("M5 5v14l11-7zM19 5v14", "", (32,)),
     "Snip": ("M3 8V4h4M17 4h4v4M21 16v4h-4M7 20H3v-4M8 12a4 4 0 0 1 8 0a4 4 0 0 1-8 0", "", (32,)),
-    "Screens": ("M3 4h18v12H3zM12 16v4M8 20h8", "slash", (32,)),
+    "Screens": ("M2 3h20v14H2zM12 17v4M8 21h8M12.6 6.6a3.5 3.5 0 1 0 3 5a3 3 0 0 1-3-5", "", (32,)),
     "Ai": (ROBOT, "", (18, 20, 22, 24, 26)),
     "Globe": (GLOBE, "", (18, 21, 24)),
     "House": ("M3 11l9-8 9 8M5 9.5V21h5v-6h4v6h5V9.5", "", (18,)),

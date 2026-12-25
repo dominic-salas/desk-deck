@@ -41,7 +41,7 @@ struct Panel : Sink {
 
 struct Rig {
     Fake out;
-    App app{out, "0.1.0", "ili9341"};
+    App app{out, "0.2.0", "ili9341"};
     Ui ui{app};
     Panel panel;
     Compositor screen{panel, ui, kBarH};
@@ -171,7 +171,7 @@ TEST(mute_keys_change_only_on_audio) {
     Rig r;
     r.line("{\"t\":\"audio\",\"mic\":false,\"all\":false}");
     r.frames(100);
-    r.tap(80, 170);
+    r.tap(121, 127);
     CHECK(r.out.count("\"btn\",\"k\":\"mic\"") == 1 && r.m().audio.mic == 0);
     r.line("{\"t\":\"did\",\"k\":\"mic\",\"ok\":true}");
     CHECK(r.m().flashing && r.m().answer == Answer::Sent && r.m().audio.mic == 0);
@@ -213,18 +213,22 @@ TEST(monitors_off_is_a_plain_tap) {
 }
 
 TEST(every_button_answers_all_over_and_no_other_does) {
-    static const char* const keys[kButtons] = {"mic", "all", "back", "play", "skip", "task", "snip", "screens"};
-    for (int i = 0; i < kButtons; ++i) {
-        Rect b = geo::keyRect(i);
+    static const char* const keys[2][kPageKeys] = {
+        {"mic", "all", "back", "play", "skip", "task", "snip", "screens"},
+        {"hotkey", "mic", "all", "screens", "back", "play", "skip", "task"}};
+    for (int n = 0; n < 2 * kPageKeys; ++n) {
+        const bool home = n >= kPageKeys;
+        const int i = n % kPageKeys;
+        Rect b = home ? geo::homeRect(i) : geo::keyRect(i);
         for (int corner = 0; corner < 4; ++corner) {
             Rig r;
             r.stats();
             r.frames(100);
-            r.go(Page::Buttons);
+            if (!home) r.go(Page::Buttons);
             r.stats();
             r.tap(corner & 1 ? b.x + b.w - 3 : b.x + 2, corner & 2 ? b.y + b.h - 3 : b.y + 2);
             char wanted[24];
-            snprintf(wanted, sizeof wanted, "\"k\":\"%s\"", keys[i]);
+            snprintf(wanted, sizeof wanted, "\"k\":\"%s\"", keys[home][i]);
             CHECK(r.out.count("\"btn\"") == 1 && r.out.count(wanted) == 1);
         }
     }
@@ -315,7 +319,7 @@ TEST(nothing_under_a_closing_alert_answers) {
     r.frames(600);
     r.line("{\"t\":\"clear\",\"id\":\"a1\"}");
     CHECK(r.m().alertShown > 0.9f);
-    r.tap(80, 170);
+    r.tap(121, 127);
     CHECK(r.out.count("btn") == 0);
 }
 
@@ -428,11 +432,11 @@ TEST(a_wandering_tap_still_presses_and_near_misses_snap) {
     Rig r;
     r.line("{\"t\":\"audio\",\"mic\":false}");
     r.frames(100);
-    r.finger(true, 80, 170, 60);
-    for (int x = 80; x <= 92; ++x) r.finger(true, x, 170, 10);
-    r.finger(false, 92, 170, 160);
+    r.finger(true, 121, 127, 60);
+    for (int x = 121; x <= 133; ++x) r.finger(true, x, 127, 10);
+    r.finger(false, 133, 127, 160);
     CHECK(r.out.count("\"k\":\"mic\"") == 1 && r.app.page() == int(Page::Home));
-    r.tap(5, 170);  // 3 px left of the key
+    r.tap(82, 104);  // just off its corner
     CHECK(r.out.count("\"k\":\"mic\"") == 2);
 }
 
@@ -484,11 +488,11 @@ TEST(the_bar_answers_on_touch_down_and_scrubs) {
     Rig r;
     r.stats();
     r.frames(100);
-    r.finger(true, 318, 194, 40);  // under the block counts as More
+    r.finger(true, 270, 194, 40);
     CHECK(r.app.page() == int(Page::More));
-    r.finger(true, 175, 194, 100);
+    r.finger(true, 150, 194, 100);
     CHECK(r.app.page() == int(Page::Buttons));
-    r.finger(false, 175, 194, 160);
+    r.finger(false, 150, 194, 160);
     CHECK(r.app.page() == int(Page::Buttons));
 }
 
@@ -496,13 +500,13 @@ TEST(touches_are_reported_only_while_asked) {
     Rig r;
     r.line("{\"t\":\"audio\",\"mic\":false}");
     r.frames(100);
-    r.tap(80, 170);
+    r.tap(121, 127);
     CHECK(r.out.count("\"t\":\"touch\"") == 0);
     r.line("{\"t\":\"trace\",\"on\":true}");
-    r.tap(80, 170);
+    r.tap(121, 127);
     r.finger(false, 0, 0, 100);
     CHECK(r.out.count("\"t\":\"touch\"") == 1);
-    CHECK(r.out.count("\"x0\":80,\"y0\":170,\"x1\":80,\"y1\":170") == 1);
+    CHECK(r.out.count("\"x0\":121,\"y0\":127,\"x1\":121,\"y1\":127") == 1);
     CHECK(r.out.count("\"zmin\":1500,\"zmax\":1500") == 1);
     CHECK(r.out.count("\"gaps\":0,\"kind\":\"tap\",\"hit\":\"mic\"") == 1);
     r.drag(250, 100, 100, 100);
@@ -519,7 +523,7 @@ TEST(a_rail_reading_at_lift_off_turns_nothing) {
         Rig r;
         r.line("{\"t\":\"trace\",\"on\":true}");
         r.frames(100);
-        r.finger(true, 80, 100, 90);
+        r.finger(true, 77, 88, 90);
         r.finger(false, 0, 0, gap);
         r.finger(true, 319, 0, 5);
         r.finger(false, 0, 0, 160);
@@ -534,8 +538,8 @@ TEST(a_tap_of_25_ms_counts) {
     r.line("{\"t\":\"audio\",\"mic\":false}");
     r.frames(100);
     for (int ms : {25, 10}) {
-        r.finger(true, 80, 170, ms);
-        r.finger(false, 80, 170, 160);
+        r.finger(true, 121, 127, ms);
+        r.finger(false, 121, 127, 160);
     }
     CHECK(r.out.count("\"k\":\"mic\"") == 2);
 }
@@ -644,7 +648,7 @@ TEST(a_slanted_drag_does_nothing) {
         Rig r;
         r.line("{\"t\":\"audio\",\"mic\":false}");
         r.frames(100);
-        stroke(r, 80, 165, 80 + dx, 95, 150);  // from the Mic button
+        stroke(r, 121, 127, 121 + dx, 57, 150);  // from the Mic button
         CHECK(r.app.page() == int(Page::Home) && r.out.count("\"k\":\"mic\"") == 0);
     }
 }
@@ -758,6 +762,39 @@ TEST(one_that_needs_you_clears_from_its_card) {
     CHECK(r.app.newestNeed() == -1 && r.m().rows[0].cleared);
 }
 
+TEST(every_project_is_listed_and_opens_with_a_tap) {
+    Rig r;
+    const std::string rows =
+        "{\"t\":\"ai\",\"n\":6,\"s\":[[\"i1\",\"One\",\"idle\"],[\"w1\",\"Two\",\"work\"],"
+        "[\"t1\",\"Three\",\"wait\"],[\"i2\",\"Four\",\"idle\"],[\"i3\",\"Five\",\"idle\"],[\"d1\",\"Six\",\"done\"]]";
+    r.line(rows + "}");
+    r.frames(100);
+    r.go(Page::Ai);
+    r.line(rows + "}");
+    AiList list = r.app.aiList();
+    CHECK(list.count == 6 && list.height == 3 * geo::kRowH + 2 * geo::kQuietH);
+    CHECK(list.items[0].row == 2 && list.items[1].row == 5 && list.items[2].row == 1);
+    CHECK(list.items[3].quiet && list.items[4].x == 160 && list.items[5].x == 0);
+    CHECK(r.app.newestNeed() == -1 && !r.m().alerting);  // waiting is not an alarm
+    const int y = 3 * geo::kRowH + geo::kQuietH / 2;
+    r.tap(60, y);
+    CHECK(r.out.count("\"t\":\"open\",\"id\":\"i1\"") == 1);
+    r.wait(400);
+    r.tap(260, y);
+    CHECK(r.out.count("\"t\":\"open\",\"id\":\"i2\"") == 1);
+    r.line(rows + ",\"lost\":\"Port 8765 is taken\"}");  // the strip moves all down
+    CHECK(r.app.aiList().items[0].y == geo::kLostH);
+    CHECK(r.app.aiList().height == list.height + geo::kLostH);
+}
+
+TEST(a_restarted_pc_app_leaves_no_old_state) {
+    Rig r;
+    r.line("{\"t\":\"game\",\"s\":\"busy\"}");
+    r.frames(100);
+    r.line("{\"t\":\"hi\"}");
+    CHECK(r.m().game == Game::Unknown && !r.m().panel);
+}
+
 TEST(a_bounce_after_clearing_does_not_reach_the_next_card) {
     Rig r;
     r.line(kAsk);
@@ -790,4 +827,202 @@ TEST(clearing_is_named_in_the_trace) {
     r.tap(160, 17);
     r.finger(false, 0, 0, 100);
     CHECK(r.out.count("\"hit\":\"clear\"") == 1 && r.out.count("\"hit\":\"clearall\"") == 1);
+}
+
+namespace {
+const char* kBusy =
+    "{\"t\":\"game\",\"s\":\"busy\",\"why\":\"Shops is using your graphics card\",\"use\":[240,90,null,4],"
+    "\"tuned\":true}";
+void openPanel(Rig& r) {
+    r.line(kBusy);
+    r.frames(600);  // the last one has closed
+    r.tap(300, 220);
+    r.line(kBusy);
+    r.frames(500);
+}
+}  // namespace
+
+TEST(the_gaming_bar_opens_its_panel_and_more_stays_reachable) {
+    Rig r;
+    openPanel(r);
+    CHECK(r.m().panel && r.m().panelShown == 1 && r.app.page() == int(Page::Home));
+    CHECK(r.m().why.use[0] == 240 && r.m().why.use[2] == -1 && r.m().why.tuned);
+    r.tap(120, 220);  // a tab and a key lie under this
+    CHECK(r.app.page() == int(Page::Home) && r.out.count("\"btn\"") == 0);
+    CHECK(r.out.count("{\"t\":\"fit\",\"v\":\"fine\"}") == 1);
+    r.tap(300, 20);
+    r.frames(500);
+    CHECK(!r.m().panel);
+    r.tap(272, 220);
+    CHECK(!r.m().panel && r.app.page() == int(Page::More));
+}
+
+TEST(a_verdict_is_answered_and_can_be_undone) {
+    Rig r;
+    openPanel(r);
+    r.tap(240, 210);
+    CHECK(r.out.count("\"v\":\"lag\"") == 1 && !r.m().judged);
+    r.line("{\"t\":\"fit\",\"line\":\"Stricter now\",\"undo\":true}");
+    CHECK(r.m().judged && !strcmp(r.m().verdict, "Stricter now"));
+    r.tap(230, 20);  // Reset is gone once a verdict is in
+    CHECK(r.out.count("\"v\":\"reset\"") == 0);
+    r.tap(80, 210);
+    CHECK(r.out.count("\"v\":\"undo\"") == 1);
+    r.line("{\"t\":\"fit\",\"line\":\"Back as it was\"}");
+    r.tap(80, 210);  // nothing left to undo
+    CHECK(r.out.count("\"v\":\"undo\"") == 1);
+    r.tap(240, 210);
+    CHECK(!r.m().panel);
+}
+
+TEST(the_gaming_panel_leaves_by_a_pull_by_time_and_for_an_alert) {
+    Rig r;
+    openPanel(r);
+    r.drag(100, 60, 104, 130);
+    CHECK(!r.m().panel && r.app.page() == int(Page::Home));
+    openPanel(r);
+    r.drag(250, 110, 60, 110);  // sideways: no page turns under it
+    r.frames(500);
+    CHECK(r.m().panel && r.app.page() == int(Page::Home));
+    r.waitLinked(46000);
+    CHECK(!r.m().panel);
+    openPanel(r);
+    r.alert("a1");
+    CHECK(!r.m().panel && r.m().alerting);
+    r.line("{\"t\":\"clear\",\"id\":\"a1\"}");
+    r.frames(800);
+    openPanel(r);
+    r.wait(6000);  // the PC is gone
+    CHECK(!r.m().panel);
+}
+
+TEST(a_bounce_on_the_gaming_bar_judges_nothing) {
+    Rig r;
+    r.line(kBusy);
+    r.frames(100);
+    for (int i = 0; i < 3; ++i) {
+        r.finger(true, 300, 220, 25);
+        r.finger(false, 300, 220, 60);
+    }
+    CHECK(r.m().panel && r.out.count("fit") == 0);
+}
+
+TEST(a_press_stays_with_its_project_when_the_list_changes) {
+    const char* before = "{\"t\":\"ai\",\"n\":2,\"s\":[[\"a\",\"A\",\"done\",1],[\"b\",\"B\",\"done\",1]]}";
+    const char* swapped = "{\"t\":\"ai\",\"n\":2,\"s\":[[\"b\",\"B\",\"done\",1],[\"a\",\"A\",\"done\",1]]}";
+    // the same places, but A is now the second in the message: C went away above the fold
+    const char* moved = "{\"t\":\"ai\",\"n\":2,\"s\":[[\"b\",\"B\",\"work\",1],[\"a\",\"A\",\"done\",1]]}";
+    for (const char* after : {swapped, moved}) {
+        Rig r;
+        r.line(before);
+        r.frames(100);
+        r.go(Page::Ai);
+        r.line(before);
+        r.finger(true, 150, 20, 60);
+        r.line(after);
+        r.finger(false, 150, 20, 160);
+        CHECK(r.out.count("\"id\":\"b\"") == 0);
+        CHECK(r.out.count("\"id\":\"a\"") == (after == moved ? 1 : 0));
+    }
+}
+
+TEST(a_finger_on_an_alert_that_ends_does_not_answer_the_next) {
+    Rig r;
+    r.alert("a1");
+    r.alert("b2");
+    r.frames(600);
+    r.finger(true, 100, 205, 60);
+    r.line("{\"t\":\"clear\",\"id\":\"a1\"}");
+    r.finger(false, 100, 205, 160);
+    CHECK(r.out.count("\"t\":\"open\"") == 0 && r.m().alerting);
+}
+
+TEST(a_touch_stamped_before_an_alert_does_not_answer_it) {
+    Rig r;
+    r.stats();
+    r.frames(600);
+    r.alert("a1");
+    for (uint32_t t : {r.now - 10, r.now - 5, r.now}) r.app.touch(true, {100, 205}, 1500, t);
+    r.finger(false, 100, 205, 160);
+    CHECK(r.out.count("\"t\":\"open\"") == 0);
+}
+
+TEST(answering_an_alert_leaves_the_list_within_its_length) {
+    Rig r;
+    const char* rows = "{\"t\":\"ai\",\"n\":5,\"s\":[[\"a1\",\"A\",\"need\",1,\"Q\"],[\"b\",\"B\",\"work\",1],"
+                       "[\"c\",\"C\",\"work\",1],[\"d\",\"D\",\"work\",1],[\"e\",\"E\",\"work\",1]]}";
+    r.line(rows);
+    r.frames(100);
+    r.go(Page::Ai);
+    r.line(rows);
+    r.drag(150, 180, 150, 60);
+    CHECK(r.m().scroll[int(Page::Ai)] > 40);
+    r.alert("a1");
+    r.open();
+    CHECK(r.m().scroll[int(Page::Ai)] == r.m().overflow[int(Page::Ai)]);
+    CHECK(r.m().overflow[int(Page::Ai)] == 5 * geo::kRowH - kBodyH);
+}
+
+TEST(a_list_that_shrinks_under_a_scrolling_finger_stays_in_reach) {
+    Rig r;
+    crowd(r);
+    r.go(Page::Ai);
+    crowd(r);
+    r.drag(150, 180, 150, 40);
+    crowd(r);
+    CHECK(r.m().scroll[int(Page::Ai)] > 40);
+    r.finger(true, 150, 100, 60);
+    for (int y = 100; y >= 82; y -= 3) r.finger(true, 150, y, 10);
+    r.line("{\"t\":\"ai\",\"n\":1,\"s\":[[\"a\",\"A\",\"work\",1]]}");
+    r.finger(false, 150, 82, 160);
+    CHECK(r.m().scroll[int(Page::Ai)] == 0);
+}
+
+TEST(what_is_scrolled_away_does_not_answer) {
+    Rig r;
+    std::string rows = "{\"t\":\"info\",\"s\":[[\"A\",\"x\",1],[\"B\",\"x\",1],[\"C\",\"x\",0],[\"D\",\"x\",0],"
+                       "[\"E\",\"x\",0],[\"F\",\"x\",0],[\"G\",\"x\",0]]}";
+    r.line(rows);
+    r.frames(100);
+    r.go(Page::More);
+    r.tap(160, 50);  // A, which stays where it is
+    CHECK(r.out.count("\"k\":\"A\"") == 1);
+    r.drag(150, 150, 150, 94);
+    int scrolled = r.m().scroll[int(Page::More)];  // "Clear all" is just out of sight, B is not at the top
+    CHECK(scrolled >= geo::kClearAllH && scrolled < 2 * geo::kClearAllH - 15);
+    r.tap(160, 2);
+    CHECK(r.out.count("\"k\":\"B\"") == 0);
+}
+
+TEST(a_finger_down_when_the_screen_goes_dark_is_let_go) {
+    Rig r;
+    r.stats();
+    r.frames(100);
+    r.go(Page::Buttons);
+    r.finger(true, 250, 100, 30);
+    for (int x = 250; x >= 150; x -= 5) r.finger(true, x, 100, 5);
+    r.wait(31000);
+    CHECK(r.app.dark());
+    r.finger(false, 150, 100, 100);
+    r.stats();
+    r.frames(1500);
+    CHECK(r.m().position == float(int(Page::Buttons)));
+}
+
+TEST(a_page_caught_past_the_first_still_turns_forward) {
+    Rig r;
+    r.stats();
+    r.frames(100);
+    r.go(Page::Ai);
+    r.stats();
+    r.finger(true, 10, 40, 30);
+    for (int x = 10; x <= 310; x += 15) {
+        r.finger(true, x, 40, 5);
+        r.app.render(r.screen, r.now);
+    }
+    r.finger(false, 310, 40, 160);
+    r.stats();
+    r.drag(220, 40, 120, 40, 80);
+    r.frames(1500);
+    CHECK(r.app.page() == int(Page::Home));
 }

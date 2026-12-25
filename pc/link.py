@@ -20,7 +20,7 @@ log = logging.getLogger("deskdeck.link")
 Message = dict[str, Any]
 
 USB_IDS = {0x1A86, 0x10C4, 0x303A}
-MAX_LINE = 1024
+MAX_LINE = 2048
 _HI_EVERY = 2.0
 _HELLO_WITHIN = 10.0
 _ACK_WITHIN = 1.0

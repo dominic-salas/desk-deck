@@ -17,9 +17,9 @@ from test_audio import Backend, Endpoint
 import app
 from audio import AudioController
 from flags import Flags
-from game_ready import GameReady, Proc
-from link import encode
-from provider import GameProvider, Session, StubGame, StubInfo, StubProvider
+from game_ready import Card, GameReady, Proc
+from link import MAX_LINE, encode
+from provider import GameProvider, GameReport, Session, StubGame, StubInfo, StubProvider
 from stats import Stats
 
 
@@ -31,6 +31,10 @@ class Provider(StubProvider):
         self.broken = False
         self.running = False
         self.needing: set[str] = set()
+        self.missing = ""
+
+    def lost(self) -> str:
+        return self.missing
 
     def start(self) -> None:
         self.running = True
@@ -256,16 +260,31 @@ def test_stats_go_once_a_second(rig: Rig) -> None:
     assert kinds(rig.step()) == ["stats"]
 
 
-def test_sessions_are_sorted_cut_to_eight_and_counted(rig: Rig) -> None:
+def test_sessions_are_sorted_cut_to_sixteen_and_counted(rig: Rig) -> None:
     rig.connect()
     rig.board.received()
-    states = ["idle", "done", "work", "fail", "need", "work", "idle", "idle", "idle"]
+    states = ["idle", "done", "work", "fail", "need", "work", "idle", "idle", "wait"]
+    states += ["idle"] * 8
     rig.provider.change(*(need(i, s) for i, s in enumerate(states)))
     (message,) = [m for m in rig.step() if m["t"] == "ai"]
-    assert message["n"] == 9
-    assert [row[0] for row in message["s"]] == ["s4", "s3", "s2", "s5", "s1", "s0", "s6", "s7"]
+    assert message["n"] == 17 and len(message["s"]) == 16
+    first = [row[0] for row in message["s"]][:9]
+    assert first == ["s4", "s8", "s3", "s2", "s5", "s1", "s0", "s6", "s7"]
     rig.provider.change(*rig.provider.rows)
     assert rig.step() == []
+
+
+def test_why_projects_are_missing_is_sent_and_taken_back(rig: Rig) -> None:
+    rig.connect()
+    rig.board.received()
+    rig.provider.missing = "Open the Ai app"
+    rig.provider.change(need(1, "work"))
+    (message,) = [m for m in rig.step() if m["t"] == "ai"]
+    assert message["lost"] == "Open the Ai app"
+    rig.provider.missing = ""
+    rig.provider.change(*rig.provider.rows)
+    (message,) = [m for m in rig.step() if m["t"] == "ai"]
+    assert "lost" not in message
 
 
 def test_unusable_rows_are_left_out(rig: Rig) -> None:
@@ -804,7 +823,7 @@ def test_info_stays_within_one_line(rig: Rig) -> None:
     rig.board.received()
     rig.info.change(*[('"' * 18, "\u00b0" * 20, 0, "cube")] * 12)
     (message,) = rig.step()
-    assert len(encode(message)) <= 1024 and len(message["s"]) >= 7  # type: ignore[arg-type]
+    assert len(encode(message)) <= MAX_LINE and len(message["s"]) == 12  # type: ignore[arg-type]
 
 
 def test_a_broken_info_provider_keeps_the_last_list(rig: Rig) -> None:
@@ -1062,7 +1081,16 @@ def test_a_game_provider_whose_poll_never_returns_is_reported_unknown(tmp_path: 
             release.wait(10)
         return []
 
-    game = GameReady((), clock, processes, gpu=dict)
+    class Idle:
+        def sample(self) -> None:
+            pass
+
+        def read(self) -> Card:
+            return Card(12.0, {}, {})
+
+    game = GameReady(
+        None, (), None, clock, processes, card=Idle(), left=lambda: 20.0, front=lambda: 0
+    )
     for _ in range(15):
         clock.now += 5
         game.poll()
@@ -1072,14 +1100,15 @@ def test_a_game_provider_whose_poll_never_returns_is_reported_unknown(tmp_path: 
     game._clock = rig.board.clock
     rig.app._read_game()
     rig.connect()
-    assert rig.board.received("game") == [{"t": "game", "s": "free"}]
+    assert [m["s"] for m in rig.board.received("game")] == ["free"]
     hang = True
     stuck = threading.Thread(target=game.poll, daemon=True)
     stuck.start()
     sent = [m for _ in range(8) for m in rig.after(5) if m["t"] == "game"]
     release.set()
     stuck.join(5)
-    assert sent == [{"t": "game", "s": "unknown"}]
+    assert [m["s"] for m in sent] == ["unknown"]
+    assert sent[0]["use"] == [None] * 4 and "too long" in str(sent[0]["why"])
 
 
 def test_touches_are_recorded_only_when_tracing(tmp_path: Path) -> None:
@@ -1136,3 +1165,111 @@ def test_check_explains_the_settings(tmp_path: Path) -> None:
     path.write_text('[[ai.source]]\nid = "chat"\nicon = "robot"')
     assert app.check(path, lines.append) == 1
     assert lines[-1].startswith("Problem: the AI 'chat': icon is one of")
+
+
+# ---- several questions of one AI ----
+
+
+def ask(alert: str, asked: float) -> Session:
+    return Session(alert, "P", "need", row="p", asked=asked)
+
+
+def project(rig: Rig, state: str = "need", asked: float = 0.0) -> None:
+    rig.listed(Session("p", "P", state, asked=asked))
+
+
+def cleared(messages: list[dict[str, object]]) -> bool:
+    (row,) = [m for m in messages if m["t"] == "ai"][-1]["s"]  # type: ignore[index]
+    return len(row) > 6 and row[6] == 1
+
+
+def test_dismissing_the_older_question_last_keeps_the_newer_one_dealt_with(rig: Rig) -> None:
+    rig.connect()
+    now = rig.wall()
+    rig.events.put(app.Needed(ask("a1", now)))
+    rig.events.put(app.Needed(ask("a2", now + 100)))
+    project(rig, asked=now + 100)
+    rig.step()
+    rig.tell({"t": "later", "id": "a2"})
+    assert not cleared(rig.board.received())  # the other session still asks
+    rig.tell({"t": "later", "id": "a1"})
+    assert cleared(rig.board.received())
+
+
+def test_a_row_tapped_before_its_list_caught_up_stays_dealt_with(rig: Rig) -> None:
+    rig.connect()
+    project(rig, "work")
+    rig.step()
+    now = rig.wall()
+    rig.events.put(app.Needed(ask("a1", now)))
+    rig.step()
+    rig.tell({"t": "later", "id": "p"})
+    project(rig, asked=now)
+    assert cleared(rig.step())
+
+
+def test_a_new_question_right_after_an_answered_one_still_alerts(rig: Rig) -> None:
+    rig.connect()
+    now = rig.wall()
+    rig.events.put(app.Needed(ask("a1", now)))
+    rig.step()
+    rig.tell({"t": "open", "id": "a1"})
+    rig.events.put(app.Cleared("a1"))
+    rig.events.put(app.Needed(ask("a2", now + 2.5)))
+    assert "alert" in kinds(rig.step())
+
+
+def test_a_change_during_the_step_that_reads_the_last_one_is_read_too(tmp_path: Path) -> None:
+    rig = Rig(tmp_path)
+    rig.connect()
+    rig.step()
+    fill, late = rig.app._apply_asks, [need(1, "work")]
+
+    def again() -> None:
+        if late:  # the first read is done, and the provider has more
+            rig.listed(late.pop())
+        fill()
+
+    rig.app._apply_asks = again  # type: ignore[method-assign]
+    rig.listed(need(1, "idle"))
+    rig.step()
+    rig.step()
+    sent = rig.step()
+    rows = [s.state for s in rig.app._rows.values()]
+    assert rows == ["work"], sent
+
+
+# ---- the gaming panel ----
+
+
+def test_the_gaming_bar_says_why_and_only_when_it_changes(rig: Rig) -> None:
+    rig.connect()
+    rig.board.received()
+    report = GameReport("Shops is using 60%.", (300, None, 5, 0), "Deadlock", True)
+    rig.game.report = lambda: report  # type: ignore[method-assign]
+    rig.game.change("busy")
+    assert rig.step() == [
+        {
+            "t": "game",
+            "s": "busy",
+            "why": "Shops is using 60%.",
+            "use": [300, None, 5, 0],
+            "last": "Deadlock",
+            "tuned": True,
+        }
+    ]
+    rig.game.change("busy")
+    assert rig.step() == []
+
+
+def test_a_verdict_goes_to_the_rule_and_its_answer_back(rig: Rig) -> None:
+    rig.connect()
+    rig.board.received()
+    asked: list[str] = []
+    rig.game.judge = lambda v: (asked.append(v) or "Stricter now.", True)  # type: ignore
+    rig.tell({"t": "fit", "v": "lag"})
+    rig.tell({"t": "fit", "v": "rm -rf"})
+    rig.tell({"t": "fit", "v": ["lag"]})
+    rig.app.step()
+    assert asked == ["lag"]
+    assert rig.board.received("fit") == [{"t": "fit", "line": "Stricter now.", "undo": True}]

@@ -5,17 +5,19 @@ A small touch display for your desk that shows what your AIs and your PC are doi
 ![Home, the AI page and an alert](docs/images/ai.png)
 
 - **AI:** one flag for each AI you connect: working, output ready, needs you or stopped. Ollama, LM Studio and other LLM servers work without changing your programs, only their port. It never shows what an AI says.
-- **Home:** the clock, your AIs, the PC and the mute buttons on one page.
+- **Home:** the clock, your AIs, the PC and eight buttons on one page: your own shortcut, mute, deafen, monitors off, the music keys and Task Manager.
 - **Buttons:** mute the mic, mute mic and sound together, previous track, play or pause, next track, Task Manager, a screen capture, monitors off, and a volume slider.
 - **PC:** CPU, temperature, memory and GPU, with five minutes of history.
 - **More:** graphics memory and temperature, loaded Ollama models, free disk space, and how long the PC has been on.
-- **The block at the bottom right:** green when the PC is free, such as for a game, and yellow when a render or a local model has it.
+- **The block at the bottom right:** green when a game would run well, yellow when a render, a local model or anything else takes too much. Tap it to see what does, and to say "It ran fine" or "It lagged" after a game, so that it learns what your PC can take.
 
 A full-screen alert comes only when an AI is stuck without you. A short banner tells you when something stopped or a disk is filling up. Output that is ready shows quietly in that AI's row. Tap a flagged item to clear it, or "Clear all"; it comes back only for something new.
 
 ![All pages](docs/images/pages.png)
 
-Everything stays on your PC. There is no account, no cloud and no Wi-Fi on the board.
+![Tap the block to see why, and correct it](docs/images/gaming.png)
+
+Everything stays on your PC. There is no account, no cloud and no Wi-Fi on the board. The `data` folder keeps your answers about games, and the name and length of each game played, so that the limits can be tuned; delete it whenever you like.
 
 ## What you need
 
@@ -67,6 +69,8 @@ This version is new: its tests pass and it builds, but it has not been run on a 
 
 **Picture upside down on your stand?** Set `flip = true` in `config.toml`, then `.\deck restart`.
 
+**Update later:** `git pull`, then `.\deck setup`, `.\deck flash` and `.\deck restart`. The board and the PC program belong together, so update both.
+
 ## Connect your AIs
 
 Open `config.toml`, which setup made for you. It has Ollama switched on already: point your chat program at `http://127.0.0.1:11435` in place of port `11434`, and the board shows when it is working and when the output is ready.
@@ -84,7 +88,7 @@ The display is always on, and anyone who walks past your desk can read it. That 
 
 ## Games with strict anti-cheat
 
-The PC program installs no driver, never reads or changes a game, and presses keys only when you tap a button. Without Afterburner it leaves CPU temperature blank instead of reaching for a driver.
+The PC program installs no driver, opens no game and never changes one, and presses keys only when you tap a button. To know whether a game is running, it reads Windows' own list of running programs with their file names, how much each uses, and which window is in front. Without Afterburner it leaves CPU temperature blank instead of reaching for a driver.
 
 MSI Afterburner is a separate program with a driver of its own. Old versions of that driver have a [known security hole](https://nvd.nist.gov/vuln/detail/CVE-2019-16098), and some players report that anti-cheat complained about Afterburner. No official word was found from Vanguard (Valorant, League of Legends) or Ricochet (Call of Duty) either way. If you play those and don't use Afterburner already, leave it out; everything else works without it.
 
@@ -103,7 +107,7 @@ The code is meant to be changed. [AGENTS.md](AGENTS.md) tells a coding assistant
 | Dashes, or a dark display | The PC program is not running or has no port: `.\deck check`, then `.\deck log`. Close any serial monitor |
 | `flash` finds no port | Another cable, because some only charge. Then the [CH340 driver](https://www.wch-ic.com/downloads/CH341SER_EXE.html) |
 | Temp shows `--` | Windows gives CPU temperature to no ordinary program. If you already run [MSI Afterburner](https://www.msi.com/Landing/afterburner), it is read from there. Read [Games with strict anti-cheat](#games-with-strict-anti-cheat) before you install it for this |
-| GPU shows `--`, or the block stays grey | The graphics card is read on NVIDIA only |
+| GPU shows `--`, or the block stays grey | Tap the block to read why. The graphics card is read on NVIDIA only |
 | The AI page is empty | `.\deck check` names what it found in `config.toml` |
 | An AI never changes | Your program still uses the server's own port, not the `listen` port |
 

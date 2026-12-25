@@ -7,6 +7,7 @@ A question's mark is the time it was asked: only a later one is new.
 
 import json
 import logging
+import math
 import os
 from pathlib import Path
 
@@ -41,13 +42,18 @@ class Flags:
         return self._cleared.get(key) == mark
 
     def answered(self, key: str, asked: float) -> None:
-        self.clear(key, f"{asked:.3f}")
+        """Everything asked up to then is dealt with. Never moves back to an earlier time."""
+        if asked > 0 and not asked <= self._asked(key):
+            self.clear(key, f"{asked:.3f}")
+
+    def _asked(self, key: str) -> float:
+        try:
+            return float(self._cleared.get(key, "nan"))
+        except ValueError:
+            return math.nan
 
     def is_answered(self, key: str, asked: float) -> bool:
-        try:
-            return asked <= float(self._cleared.get(key, "")) + _SAME_ASK
-        except ValueError:
-            return False
+        return asked <= self._asked(key) + _SAME_ASK  # false for nan
 
     def over(self, key: str) -> None:
         """The thing is fine again: the next time is news, even with the same mark."""
