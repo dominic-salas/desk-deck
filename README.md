@@ -113,6 +113,8 @@ The code is meant to be changed. [AGENTS.md](AGENTS.md) tells a coding assistant
 
 To take it off again: `.\deck remove`, then delete the folder.
 
-## Licences of included parts
+## Licence
+
+The code is under the [MIT licence](LICENSE): use it, change it and share it, as long as the notice stays with it.
 
 The fonts Sofia Sans and Sofia Sans Condensed are under the SIL Open Font License 1.1, included in [`firmware/tools/fonts`](firmware/tools/fonts). The icons were drawn for this project. Libraries are downloaded during setup and keep their own licences. Product names belong to their owners.
