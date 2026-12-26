@@ -17,6 +17,8 @@ A full-screen alert comes only when an AI is stuck without you. A short banner t
 
 ![Tap the block to see why, and correct it](docs/images/gaming.png)
 
+Found a bug, or want something added? [Say so here](#report-a-bug-or-ask-for-something).
+
 Everything stays on your PC. There is no account, no cloud and no Wi-Fi on the board. The `data` folder keeps your answers about games, and the name and length of each game played, so that the limits can be tuned; delete it whenever you like.
 
 ## What you need
@@ -113,7 +115,16 @@ The code is meant to be changed. [AGENTS.md](AGENTS.md) tells a coding assistant
 | The AI page is empty | `.\deck check` names what it found in `config.toml` |
 | An AI never changes | Your program still uses the server's own port, not the `listen` port |
 
-To take it off again: `.\deck remove`, then delete the folder.
+## Report a bug or ask for something
+
+- [Report a bug](https://github.com/dominic-salas/desk-deck/issues/new?template=bug_report.yml), or run `.\deck report`. That fills in your desk deck and Windows versions, and shows them to you before the page opens.
+- [Ask for something new](https://github.com/dominic-salas/desk-deck/issues/new?template=idea.yml), or run `.\deck idea`.
+
+You need a GitHub account, and everyone can read what you post. Leave out names, passwords, keys, addresses and Wi-Fi details, and read a log before you paste it. For a security problem, use the [private form](https://github.com/dominic-salas/desk-deck/security/advisories/new).
+
+## Take it off again
+
+Run `.\deck remove`, then delete the folder.
 
 ## Licence
 

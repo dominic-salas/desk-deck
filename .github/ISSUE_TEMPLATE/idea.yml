@@ -1,0 +1,19 @@
+name: Idea or request
+description: Something the board could show or do
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everyone can read what you send here, so leave out anything private.
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like to see or do?
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Where would the information come from?
+      description: Optional. A program, a website or a part of Windows, if you know.

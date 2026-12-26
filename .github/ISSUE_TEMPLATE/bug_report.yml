@@ -1,0 +1,37 @@
+name: Something is off
+description: The board or the PC program does not do what it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everyone can read what you send here. Leave out names, passwords, keys, addresses and Wi-Fi details, also in pictures.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repeat
+    attributes:
+      label: How can it be repeated?
+      placeholder: "1. Tap ..."
+  - type: textarea
+    id: setup
+    attributes:
+      label: Your versions
+      description: "`.\\deck report` fills this in. Otherwise: the desk deck version from the top of CHANGELOG.md, and your Windows version."
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Which board?
+      placeholder: Elegoo 2.8" (E32R28T)
+  - type: textarea
+    id: log
+    attributes:
+      label: What do `.\deck check` and `.\deck log` show?
+      description: Optional. Read it first and take out anything private, such as the names of your AIs or files.
+      render: text

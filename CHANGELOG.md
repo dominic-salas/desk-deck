@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `.\deck report` and `.\deck idea` open a form on GitHub for a bug or a request. The first fills in your desk deck and Windows versions, and shows them before the page opens.
+
 ## 0.4.0 (2026-12-25)
 
 Update both sides: `.\deck setup`, `.\deck flash`, then `.\deck restart`. Like the versions before it, this one has not been run on a real board yet.

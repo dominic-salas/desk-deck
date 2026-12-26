@@ -54,6 +54,7 @@ Windows: sound, load, disks, buttons ---------+
 .\deck flash      # puts the program on the board; a running PC program is stopped and started again
 .\deck restart    # after a change in pc/ or config.toml
 .\deck log        # what went wrong
+.\deck report     # opens the bug form; fills in versions only, keep it that way
 ```
 
 Single parts: in `pc`, `.venv\Scripts\python -m pytest tests\test_app.py`, `.venv\Scripts\mypy` and `.venv\Scripts\ruff check .`. In `firmware`, `.venv\Scripts\python tools\host.py test` or `render`. The tests need no board and touch no sound, buttons or port.

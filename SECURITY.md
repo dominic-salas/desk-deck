@@ -8,4 +8,4 @@ What the program is meant to guarantee:
 
 - The AI input and the server watcher answer on 127.0.0.1 only, and refuse requests from web pages.
 - What an AI says is passed through to your own program, and is never stored, logged or sent to the board.
-- Nothing is sent to the internet. Only setup downloads something: Python packages and the tools that build the board's program.
+- The program sends nothing to the internet. Setup downloads Python packages and the tools that build the board's program. `.\deck report` and `.\deck idea` open a GitHub page in your browser; the first asks before it does, and passes on only the desk deck and Windows versions.

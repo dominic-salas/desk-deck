@@ -9,6 +9,8 @@ Everything for setting up and running the desk deck. In this folder:
   .\deck restart        stop and start it, such as after changing config.toml
   .\deck check          say what config.toml means, or what is wrong in it
   .\deck log            show the last lines of the PC program's log
+  .\deck report         report a bug on GitHub; shows what it fills in first
+  .\deck idea           ask for something new on GitHub
   .\deck test           run the tests of both programs and draw every screen
   .\deck remove         stop it and take its task out of Windows
 #>
@@ -20,6 +22,7 @@ $firmware = Join-Path $PSScriptRoot 'firmware'
 $pcPython = Join-Path $pc '.venv\Scripts\python.exe'
 $firmwarePython = Join-Path $firmware '.venv\Scripts\python.exe'
 $task = 'Desk deck companion'
+$issues = 'https://github.com/dominic-salas/desk-deck/issues/new'
 
 function Invoke-Step([string]$Folder, [string]$Program, [string[]]$Arguments) {
     Push-Location $Folder
@@ -147,6 +150,20 @@ switch ($Command) {
         $log = Join-Path $PSScriptRoot 'data\companion.log'
         if (Test-Path $log) { Get-Content $log -Tail 40 } else { 'There is no log yet.' }
     }
+    'report' {
+        # Versions only: never settings, the log or anything else that could be private.
+        $version = (Select-String -Path (Join-Path $pc 'pyproject.toml') -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+        $setup = "Desk deck $version`nWindows $([Environment]::OSVersion.Version)"
+        'This goes into the form on GitHub, and nothing else:'
+        ''
+        $setup
+        ''
+        'You can change it there. Nothing is posted until you press the button on that page.'
+        if ((Read-Host 'Open the form in your browser? (y/n)') -eq 'y') {
+            Start-Process "${issues}?template=bug_report.yml&setup=$([uri]::EscapeDataString($setup))"
+        }
+    }
+    'idea' { Start-Process "${issues}?template=idea.yml" }
     'test' {
         Assert-Setup
         Invoke-Step $pc $pcPython @('-m', 'pytest', '-q')
@@ -154,5 +171,5 @@ switch ($Command) {
         Invoke-Step $firmware $firmwarePython @('tools/host.py', 'all')
         'The screens are in firmware\screenshots.'
     }
-    default { Get-Help $PSCommandPath | Out-Null; (Get-Content $PSCommandPath -TotalCount 14)[1..12] }
+    default { Get-Help $PSCommandPath | Out-Null; (Get-Content $PSCommandPath -TotalCount 16)[1..14] }
 }
