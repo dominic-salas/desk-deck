@@ -32,6 +32,6 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: What do `.\deck check` and `.\deck log` show?
+      label: What do .\deck check and .\deck log show?
       description: Optional. Read it first and take out anything private, such as the names of your AIs or files.
       render: text
