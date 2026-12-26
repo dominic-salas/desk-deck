@@ -131,3 +131,5 @@ Run `.\deck remove`, then delete the folder.
 The code is under the [MIT licence](LICENSE): use it, change it and share it, as long as the notice stays with it.
 
 The fonts Sofia Sans and Sofia Sans Condensed are under the SIL Open Font License 1.1, included in [`firmware/tools/fonts`](firmware/tools/fonts). The icons were drawn for this project. Libraries are downloaded during setup and keep their own licences. Product names belong to their owners.
+
+If this is useful to you, you can support my work on [Ko-fi](https://ko-fi.com/dvsalas) or [Patreon](https://www.patreon.com/dvsalas).
