@@ -14,7 +14,7 @@ from ollama import ollama_models
 from provider import StubInfo
 from stats import Gpu, read_gpus
 
-log = logging.getLogger("deskdeck.info")
+log = logging.getLogger("kekcd.info")
 
 Row = tuple[str, str, int, str, str]  # label, value, 1 if worth a look, icon, why it is
 

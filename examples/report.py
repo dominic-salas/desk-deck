@@ -17,7 +17,7 @@ URL = "http://127.0.0.1:8765/ai"
 
 
 def flag(source_id: str, state: str) -> bool:
-    """Whether the desk deck took it. A program that is not running must not stop your AI."""
+    """Whether kekcd took it. A program that is not running must not stop your AI."""
     request = urllib.request.Request(
         URL,
         json.dumps({"id": source_id, "state": state}).encode(),

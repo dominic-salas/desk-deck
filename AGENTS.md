@@ -11,6 +11,10 @@ A 2.8" ESP32 touch display on a desk, driven over USB by a small program on a Wi
 5. **Stay harmless to anti-cheat.** No drivers, no hooks, no overlay, and no handle opened on a game: `game_ready.py` lists programs in one call and looks closer only at Python, and `foreground.py` never asks about a game. Send keys only on a tap.
 6. The two programs meet only in the protocol. Change `PROTOCOL.md`, `pc/` and `firmware/` together, then flash the board and restart the PC program.
 
+## The old name
+
+The project was called Desk deck until December 2026. These keep that name, because installed copies are found by it: the scheduled task "Desk deck companion", the lock `DeskDeckCompanion` that stops a second copy, the board's saved `deck` settings (touch and colours), and `deck.cmd`, which does the same as `kekcd.cmd`. Leave them. `namespace deck` in the board's code is only a name in the code.
+
 ## How the parts fit
 
 ```
@@ -49,12 +53,12 @@ Windows: sound, load, disks, buttons ---------+
 ## Build, test, flash
 
 ```powershell
-.\deck setup      # once
-.\deck test       # both sets of tests, and a picture of every screen
-.\deck flash      # puts the program on the board; a running PC program is stopped and started again
-.\deck restart    # after a change in pc/ or config.toml
-.\deck log        # what went wrong
-.\deck report     # opens the bug form; fills in versions only, keep it that way
+.\kekcd setup      # once
+.\kekcd test       # both sets of tests, and a picture of every screen
+.\kekcd flash      # puts the program on the board; a running PC program is stopped and started again
+.\kekcd restart    # after a change in pc/ or config.toml
+.\kekcd log        # what went wrong
+.\kekcd report     # opens the bug form; fills in versions only, keep it that way
 ```
 
 Single parts: in `pc`, `.venv\Scripts\python -m pytest tests\test_app.py`, `.venv\Scripts\mypy` and `.venv\Scripts\ruff check .`. In `firmware`, `.venv\Scripts\python tools\host.py test` or `render`. The tests need no board and touch no sound, buttons or port.
@@ -96,7 +100,7 @@ Version 0.4.0, December 2026. Everything in the README is built.
 - The `CYD` build has never been on a board either.
 - `outbox.h`, which sends the board's messages slowly enough that the USB chip loses none, has only been built here.
 - Ollama, LM Studio, llama.cpp and Claude Code have not been connected for real; the tests imitate their traffic.
-- `.\deck flash` and the whole setup have not been run from a fresh download, and nothing has been tried on Windows 10.
+- `.\kekcd flash` and the whole setup have not been run from a fresh download, and nothing has been tried on Windows 10.
 - The limits in `[game]` are estimates. Nobody has played a game against them yet; the verdicts are there to correct them.
 - The media buttons: whether something plays was read from Windows for real, but no real player was paused or skipped, and no real title was shown.
 - Opening a drive or Task Manager from the More page, and an AI that goes silent for two hours, outside the tests.
@@ -107,7 +111,7 @@ Version 0.4.0, December 2026. Everything in the README is built.
 **Next steps**
 
 1. Flash a board, hold BOOT for 2 s and calibrate. Then try every button, a swipe each way, and an unplug and replug.
-2. Leave it running for an hour, then look for damaged messages in `.\deck log`.
+2. Leave it running for an hour, then look for damaged messages in `.\kekcd log`.
 3. Connect one AI as in `docs/AI.md`, and check working, ready, needs you, and that a tap clears it.
 4. Move what works from "Not tested" to "Tested".
 

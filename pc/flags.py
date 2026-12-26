@@ -11,7 +11,7 @@ import math
 import os
 from pathlib import Path
 
-log = logging.getLogger("deskdeck.flags")
+log = logging.getLogger("kekcd.flags")
 
 _KEPT = 64
 _SAME_ASK = 0.01  # seconds: the saved time is rounded

@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-log = logging.getLogger("deskdeck.media")
+log = logging.getLogger("kekcd.media")
 
 _LOOK_EVERY = 1.0  # seconds
 _PLAYING = 4  # as Windows counts them

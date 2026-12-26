@@ -1,6 +1,6 @@
 # Settings for the PC program. Copy this file to config.toml and change the copy.
-# Every part is optional. Check it with:  .\deck check
-# Restart the program after a change:     .\deck restart
+# Every part is optional. Check it with:  .\kekcd check
+# Restart the program after a change:     .\kekcd restart
 
 [ai]
 # Programs on this PC report flags to http://127.0.0.1:8765/ai (see docs/AI.md).

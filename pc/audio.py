@@ -20,7 +20,7 @@ from pycaw.callbacks import AudioEndpointVolumeCallback, MMNotificationClient  #
 from pycaw.constants import CLSID_MMDeviceEnumerator  # noqa: E402
 from pycaw.pycaw import AudioUtilities, IAudioEndpointVolume, IMMDeviceEnumerator  # noqa: E402
 
-log = logging.getLogger("deskdeck.audio")
+log = logging.getLogger("kekcd.audio")
 
 _RENDER, _CAPTURE, _CONSOLE, _COMMUNICATIONS, _ACTIVE = 0, 1, 0, 2, 1
 

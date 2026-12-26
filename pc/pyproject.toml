@@ -1,5 +1,5 @@
 [project]
-name = "desk-deck-pc"
+name = "kekcd-pc"
 version = "0.4.0"
 description = "PC companion for the ESP32 desk dashboard"
 requires-python = ">=3.13"

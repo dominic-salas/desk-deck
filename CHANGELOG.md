@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- `.\deck report` and `.\deck idea` open a form on GitHub for a bug or a request. The first fills in your desk deck and Windows versions, and shows them before the page opens.
+- The project was called Desk deck and is now kekcd. Update as before: your folder, settings and sign-in choice stay as they are, and `.\deck` still works beside `.\kekcd`.
+- `.\kekcd report` and `.\kekcd idea` open a form on GitHub for a bug or a request. The first fills in your kekcd and Windows versions, and shows them before the page opens.
 
 ## 0.4.0 (2026-12-25)
 

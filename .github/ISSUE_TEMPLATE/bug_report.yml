@@ -21,7 +21,7 @@ body:
     id: setup
     attributes:
       label: Your versions
-      description: "`.\\deck report` fills this in. Otherwise: the desk deck version from the top of CHANGELOG.md, and your Windows version."
+      description: "`.\\kekcd report` fills this in. Otherwise: the kekcd version from the top of CHANGELOG.md, and your Windows version."
     validations:
       required: true
   - type: input
@@ -32,6 +32,6 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: What do .\deck check and .\deck log show?
+      label: What do .\kekcd check and .\kekcd log show?
       description: Optional. Read it first and take out anything private, such as the names of your AIs or files.
       render: text

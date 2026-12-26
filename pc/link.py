@@ -15,7 +15,7 @@ from typing import Any
 import serial
 from serial.tools import list_ports
 
-log = logging.getLogger("deskdeck.link")
+log = logging.getLogger("kekcd.link")
 
 Message = dict[str, Any]
 

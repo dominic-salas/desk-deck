@@ -43,7 +43,7 @@ from provider import (
 )
 from stats import Stats, StatsReader
 
-log = logging.getLogger("deskdeck.app")
+log = logging.getLogger("kekcd.app")
 
 _ORDER = {
     state: place
@@ -720,7 +720,7 @@ def setup_logging(folder: Path) -> RotatingFileHandler:
         folder / "companion.log", maxBytes=500_000, backupCount=2, encoding="utf-8"
     )
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
-    root = logging.getLogger("deskdeck")
+    root = logging.getLogger("kekcd")
     root.setLevel(logging.INFO)
     root.addHandler(handler)
     logging.getLogger("game_ready").addHandler(handler)

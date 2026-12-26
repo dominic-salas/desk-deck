@@ -17,7 +17,7 @@ from typing import Any
 from config import Source
 from provider import Session
 
-log = logging.getLogger("deskdeck.ai")
+log = logging.getLogger("kekcd.ai")
 
 # What is reported, and the state it has on the board.
 STATES = {
@@ -212,7 +212,7 @@ class _Server(ThreadingHTTPServer):
 class _Handler(BaseHTTPRequestHandler):
     server: _Server
     timeout = 5
-    server_version = "desk-deck"
+    server_version = "kekcd"
     sys_version = ""
 
     def do_GET(self) -> None:

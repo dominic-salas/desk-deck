@@ -1,4 +1,4 @@
-# Desk deck
+# kekcd
 
 A small touch display for your desk that shows what your AIs and your PC are doing. It runs on a cheap 2.8" ESP32 board, plugged into a Windows PC by USB.
 
@@ -36,34 +36,34 @@ Everything stays on your PC. There is no account, no cloud and no Wi-Fi on the b
    winget install Git.Git
    ```
 
-2. Get this repository into a short path without spaces, such as `C:\desk-deck`, using the green **Code** button's address:
+2. Get this repository into a short path without spaces, such as `C:\kekcd`, using the green **Code** button's address:
 
    ```powershell
-   git clone https://github.com/dominic-salas/desk-deck C:\desk-deck
-   cd C:\desk-deck
+   git clone https://github.com/dominic-salas/kekcd C:\kekcd
+   cd C:\kekcd
    ```
 
 3. Install and build. The first time downloads about 2 GB and takes several minutes:
 
    ```powershell
-   .\deck setup
+   .\kekcd setup
    ```
 
 4. Plug the board in and put the program on it:
 
    ```powershell
-   .\deck flash
+   .\kekcd flash
    ```
 
-   If it stops at `Connecting...`, hold the board's BOOT button until it goes on. If it picks the wrong port, name it: `.\deck flash COM5`.
+   If it stops at `Connecting...`, hold the board's BOOT button until it goes on. If it picks the wrong port, name it: `.\kekcd flash COM5`.
 
 5. Start the PC program. It has no window, and starts again by itself if it crashes:
 
    ```powershell
-   .\deck start
+   .\kekcd start
    ```
 
-   It does not start when you sign in, unless you want that: `.\deck autostart on`, and `.\deck autostart off` to end it.
+   It does not start when you sign in, unless you want that: `.\kekcd autostart on`, and `.\kekcd autostart off` to end it.
 
 The board fills in within a few seconds.
 
@@ -71,9 +71,9 @@ This version is new: its tests pass and it builds, but it has not been run on a 
 
 **Touch lands beside your finger?** Hold the BOOT button for 2 seconds and tap the four crosses. **Colours look wrong?** Tap BOOT on that same screen until they look right.
 
-**Picture upside down on your stand?** Set `flip = true` in `config.toml`, then `.\deck restart`.
+**Picture upside down on your stand?** Set `flip = true` in `config.toml`, then `.\kekcd restart`.
 
-**Update later:** `git pull`, then `.\deck setup`, `.\deck flash` and `.\deck restart`. The board and the PC program belong together, so update both.
+**Update later:** `git pull`, then `.\kekcd setup`, `.\kekcd flash` and `.\kekcd restart`. The board and the PC program belong together, so update both. If you installed this as Desk deck, your folder and settings stay as they are, and `.\deck` still works.
 
 ## Connect your AIs
 
@@ -82,8 +82,8 @@ Open `config.toml`, which setup made for you. It has Ollama switched on already:
 For LM Studio, llama.cpp, Claude Code or your own scripts, see [docs/AI.md](docs/AI.md). After a change:
 
 ```powershell
-.\deck check
-.\deck restart
+.\kekcd check
+.\kekcd restart
 ```
 
 ## Keep private things off it
@@ -102,29 +102,29 @@ None of this has been tested with those games, and no one but the game's maker c
 
 The code is meant to be changed. [AGENTS.md](AGENTS.md) tells a coding assistant how the parts fit, what has been tested and what has not, and where to add a page, a button or an AI. Open the folder in your assistant and ask for what you want.
 
-`.\deck test` runs all tests and draws every screen into `firmware\screenshots`, so you can see a change before you flash it.
+`.\kekcd test` runs all tests and draws every screen into `firmware\screenshots`, so you can see a change before you flash it.
 
 ## If something is off
 
 | You see | Try |
 |:--|:--|
-| Dashes, or a dark display | The PC program is not running or has no port: `.\deck check`, then `.\deck log`. Close any serial monitor |
+| Dashes, or a dark display | The PC program is not running or has no port: `.\kekcd check`, then `.\kekcd log`. Close any serial monitor |
 | `flash` finds no port | Another cable, because some only charge. Then the [CH340 driver](https://www.wch-ic.com/downloads/CH341SER_EXE.html) |
 | Temp shows `--` | Windows gives CPU temperature to no ordinary program. If you already run [MSI Afterburner](https://www.msi.com/Landing/afterburner), it is read from there. Read [Games with strict anti-cheat](#games-with-strict-anti-cheat) before you install it for this |
 | GPU shows `--`, or the block stays grey | Tap the block to read why. The graphics card is read on NVIDIA only |
-| The AI page is empty | `.\deck check` names what it found in `config.toml` |
+| The AI page is empty | `.\kekcd check` names what it found in `config.toml` |
 | An AI never changes | Your program still uses the server's own port, not the `listen` port |
 
 ## Report a bug or ask for something
 
-- [Report a bug](https://github.com/dominic-salas/desk-deck/issues/new?template=bug_report.yml), or run `.\deck report`. That fills in your desk deck and Windows versions, and shows them to you before the page opens.
-- [Ask for something new](https://github.com/dominic-salas/desk-deck/issues/new?template=idea.yml), or run `.\deck idea`.
+- [Report a bug](https://github.com/dominic-salas/kekcd/issues/new?template=bug_report.yml), or run `.\kekcd report`. That fills in your kekcd and Windows versions, and shows them to you before the page opens.
+- [Ask for something new](https://github.com/dominic-salas/kekcd/issues/new?template=idea.yml), or run `.\kekcd idea`.
 
-You need a GitHub account, and everyone can read what you post. Leave out names, passwords, keys, addresses and Wi-Fi details, and read a log before you paste it. For a security problem, use the [private form](https://github.com/dominic-salas/desk-deck/security/advisories/new).
+You need a GitHub account, and everyone can read what you post. Leave out names, passwords, keys, addresses and Wi-Fi details, and read a log before you paste it. For a security problem, use the [private form](https://github.com/dominic-salas/kekcd/security/advisories/new).
 
 ## Take it off again
 
-Run `.\deck remove`, then delete the folder.
+Run `.\kekcd remove`, then delete the folder.
 
 ## Licence
 

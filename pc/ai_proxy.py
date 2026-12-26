@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 from ai_status import AiStatus, local_host
 from config import Source
 
-log = logging.getLogger("deskdeck.proxy")
+log = logging.getLogger("kekcd.proxy")
 
 # The ends of the addresses that make a model write. Lists, downloads and embeddings do not count.
 WRITING = (

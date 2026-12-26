@@ -437,10 +437,10 @@ def test_log_rotates_under_the_given_folder(tmp_path: Path) -> None:
     handler = app.setup_logging(tmp_path / "logs")
     try:
         assert handler.maxBytes > 0 and handler.backupCount > 0
-        logging.getLogger("deskdeck.x").warning("hello")
+        logging.getLogger("kekcd.x").warning("hello")
         assert "hello" in (tmp_path / "logs" / "companion.log").read_text()
     finally:
-        logging.getLogger("deskdeck").removeHandler(handler)
+        logging.getLogger("kekcd").removeHandler(handler)
         handler.close()
 
 

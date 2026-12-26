@@ -21,7 +21,7 @@ server = "http://127.0.0.1:11434"
 listen = 11435
 ```
 
-Run `.\deck restart`, then point your programs at the `listen` port in place of the server's own:
+Run `.\kekcd restart`, then point your programs at the `listen` port in place of the server's own:
 
 | Server | It listens on | Programs then use |
 |:--|:--|:--|
@@ -43,7 +43,7 @@ Lists, downloads and embeddings raise nothing. A web page can use this port only
 
 ## Report a flag
 
-Give the AI a block in `config.toml` with only an `id` and a `name`, here `id = "agent"`, and run `.\deck restart`. Then send a POST to `http://127.0.0.1:8765/ai` with exactly these two fields:
+Give the AI a block in `config.toml` with only an `id` and a `name`, here `id = "agent"`, and run `.\kekcd restart`. Then send a POST to `http://127.0.0.1:8765/ai` with exactly these two fields:
 
 ```json
 {"id": "agent", "state": "working"}
@@ -94,7 +94,7 @@ id = "claude"
 name = "Claude"
 ```
 
-Run `.\deck restart`. Then merge the `hooks` part of [`examples/claude-code-hooks.json`](../examples/claude-code-hooks.json) into `%USERPROFILE%\.claude\settings.json`, and start a new session. Each hook sends one fixed flag with `curl.exe`, which comes with Windows. Nothing from the conversation is sent.
+Run `.\kekcd restart`. Then merge the `hooks` part of [`examples/claude-code-hooks.json`](../examples/claude-code-hooks.json) into `%USERPROFILE%\.claude\settings.json`, and start a new session. Each hook sends one fixed flag with `curl.exe`, which comes with Windows. Nothing from the conversation is sent.
 
 - Several sessions at once share the one flag, so the last one to report wins. For separate rows, put hooks with another id in a project's own `.claude\settings.json`.
 - In a terminal, Claude Code sends the "needs you" notice only when you seem to be away from it.
